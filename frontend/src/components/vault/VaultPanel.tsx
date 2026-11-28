@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Layers,
   RefreshCw,
-  ShieldCheck,
   TrendingUp,
 } from 'lucide-react'
 import { vaultApi, VaultInfo, VaultPreview, VaultSnapshot, VaultState } from '../../api/vault'
@@ -34,7 +33,7 @@ function MathCell({
   label,
   value,
   equation,
-  accent = 'text-blue-400',
+  accent = 'text-brand-accent',
 }: {
   symbol: string
   label: string
@@ -43,13 +42,13 @@ function MathCell({
   accent?: string
 }) {
   return (
-    <div className="rounded-xl border border-gray-800 bg-gray-950/60 p-3.5">
-      <div className="flex items-center justify-between">
-        <span className={`font-mono text-sm font-bold ${accent}`}>{symbol}</span>
-        <span className="text-[10px] uppercase tracking-wider text-gray-500">{label}</span>
+    <div className="border-t border-brand-line bg-transparent px-1 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className={`num text-sm font-semibold ${accent}`}>{symbol}</span>
+        <span className="data-label">{label}</span>
       </div>
-      <div className="text-xl font-black text-white font-mono mt-2">{value}</div>
-      <div className="text-[10px] text-gray-500 font-mono mt-1 break-words">{equation}</div>
+      <div className="num mt-2 text-xl font-semibold text-brand-chalk">{value}</div>
+      <div className="num mt-1 break-words text-[11px] text-brand-muted">{equation}</div>
     </div>
   )
 }
@@ -67,14 +66,14 @@ function NumberInput({
 }) {
   return (
     <label className="block">
-      <span className="block text-[10px] uppercase tracking-wider text-gray-500 mb-1">{label}</span>
+      <span className="data-label mb-1.5 block">{label}</span>
       <input
         type="number"
         step="any"
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-lg bg-gray-950 border border-gray-700 px-3 py-1.5 text-xs text-white font-mono placeholder:text-gray-600 focus:outline-none focus:border-blue-500"
+        className="num w-full rounded-lg border border-brand-line bg-brand-canvas px-3 py-2 text-xs text-brand-chalk placeholder:text-brand-muted focus:border-brand-accent focus:outline-none"
       />
     </label>
   )
@@ -153,159 +152,158 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({ assetId, assetSymbol }) 
   const deployment = preview?.vault
 
   return (
-    <section className="bg-[#111827] border border-indigo-900/40 rounded-2xl p-5 sm:p-6 space-y-6 shadow-lg">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="panel">
+      <div className="panel-head">
         <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-indigo-400" /> Delta-Neutral Adaptive Vault
-          </h2>
-          <p className="text-xs text-gray-400 mt-1">
+          <h2 className="text-sm font-semibold text-brand-chalk">Delta-neutral adaptive vault</h2>
+          <p className="mt-1 text-xs text-brand-muted">
             Live risk engine for {assetSymbol || assetId.toUpperCase()} · staking yield fully hedged · no transaction is signed here
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`text-[11px] px-2 py-1 rounded-full font-mono border ${
-            deployment?.deployed
-              ? 'text-emerald-400 border-emerald-800/60 bg-emerald-950/30'
-              : 'text-amber-400 border-amber-800/60 bg-amber-950/30'
-          }`}>
+          <span className={`chip ${deployment?.deployed ? 'border-brand-positive/25 bg-brand-positive/10 text-brand-positive' : 'border-brand-annotation/25 bg-brand-annotation/10 text-brand-annotation'}`}>
             {deployment?.status || 'LOADING'}
           </span>
           <button
+            type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition cursor-pointer disabled:opacity-50"
+            className="btn-quiet !px-2.5 !py-1.5"
             title="Refresh preview"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 p-3 rounded-xl bg-red-950/30 border border-red-900/60 text-xs text-red-300">
-          <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+        <div className="mx-5 mt-5 flex items-start gap-2 rounded-lg border border-brand-negative/25 bg-brand-negative/10 px-3 py-2.5 text-xs text-brand-negative">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 rounded-xl bg-gray-900/70 border border-gray-800 p-4">
-        <NumberInput label="NAV (ALGO)" value={navInput} onChange={setNavInput} placeholder={String(preview?.inputs.nav_algo ?? 100000)} />
-        <NumberInput label="Raw max prob → q" value={maxProbInput} onChange={setMaxProbInput} placeholder={preview?.inputs.max_prob.toFixed(4) || '0.5600'} />
-        <NumberInput label="Calibrated conf. C" value={confidenceInput} onChange={setConfidenceInput} placeholder={preview?.inputs.confidence.toFixed(2) || '0.39'} />
-        <NumberInput label="Disagreement D" value={disagreementInput} onChange={setDisagreementInput} placeholder={preview?.inputs.disagreement.toFixed(3) || '0.09'} />
-        <NumberInput label="Risk penalty α" value={alphaInput} onChange={setAlphaInput} placeholder={preview?.inputs.contrarian_risk_factor.toFixed(2) || '0.85'} />
-        <button
-          onClick={applyExample}
-          className="sm:col-span-2 lg:col-span-5 text-left text-[11px] text-blue-400 hover:text-blue-300 cursor-pointer"
-        >
-          Load worked example (C = 0.39, D = 0.09, α = 0.85 → ρ = 0.7225)
-        </button>
+      <div className="p-5">
+        <div className="grid grid-cols-2 gap-3 px-1 py-4 sm:grid-cols-3 lg:grid-cols-5">
+          <NumberInput label="NAV (ALGO)" value={navInput} onChange={setNavInput} placeholder={String(preview?.inputs.nav_algo ?? 100000)} />
+          <NumberInput label="Raw max prob → q" value={maxProbInput} onChange={setMaxProbInput} placeholder={preview?.inputs.max_prob.toFixed(4) || '0.5600'} />
+          <NumberInput label="Calibrated conf. C" value={confidenceInput} onChange={setConfidenceInput} placeholder={preview?.inputs.confidence.toFixed(2) || '0.39'} />
+          <NumberInput label="Disagreement D" value={disagreementInput} onChange={setDisagreementInput} placeholder={preview?.inputs.disagreement.toFixed(3) || '0.09'} />
+          <NumberInput label="Risk penalty α" value={alphaInput} onChange={setAlphaInput} placeholder={preview?.inputs.contrarian_risk_factor.toFixed(2) || '0.85'} />
+          <button
+            type="button"
+            onClick={applyExample}
+            className="text-left text-[11px] text-brand-accent transition-colors hover:text-blue-300 sm:col-span-2 lg:col-span-5"
+          >
+            Load worked example (C = 0.39, D = 0.09, α = 0.85 → ρ = 0.7225)
+          </button>
+        </div>
       </div>
 
-      {risk && (
-        <>
+      {risk ? (
+        <div className="space-y-6 border-t border-brand-line px-5 py-5">
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <Calculator className="w-4 h-4 text-purple-400" />
-              <h3 className="text-sm font-semibold text-white">Protocol Math &amp; Risk Engine</h3>
-              <span className="text-[10px] text-gray-500 font-mono">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <Calculator className="h-4 w-4 text-brand-accent" />
+              <h3 className="text-[13px] font-semibold text-brand-chalk">Protocol math &amp; risk engine</h3>
+              <span className="num text-[11px] text-brand-muted">
                 {risk.risk_schema_version} · {info?.canonical_schema_version || 'forecast-canonical-v2.1'}
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <MathCell symbol="ρ" label="Risk shrink" value={risk.rho.toFixed(4)} equation={`1 − 0.25·D − 0.30·α`} />
-              <MathCell symbol="q" label="Conviction" value={risk.q.toFixed(6)} equation={`max_prob × ρ (single haircut)`} accent="text-cyan-400" />
-              <MathCell symbol="δ_max" label="Delta tolerance" value={`${risk.delta_max_bps} bps`} equation={`0.05 × ρ · NAV`} accent="text-amber-400" />
-              <MathCell symbol="g" label="Directional sleeve" value={pct(risk.gross_sleeve)} equation={risk.directional_halted ? 'halted: α ≥ 0.90 → g = 0' : `min(1, σ_t/σ_r) × q`} accent="text-pink-400" />
-              <MathCell symbol="w_s" label="Staking sleeve" value={pct(risk.staking_sleeve)} equation={`0.60 × ρ`} accent="text-green-400" />
-              <MathCell symbol="H" label="Short hedge" value={algo(risk.hedge_notional_algo)} equation={`β × w_s × NAV`} accent="text-orange-400" />
+              <MathCell symbol="q" label="Conviction" value={risk.q.toFixed(6)} equation={`max_prob × ρ (single haircut)`} accent="text-blue-300" />
+              <MathCell symbol="δ_max" label="Delta tolerance" value={`${risk.delta_max_bps} bps`} equation={`0.05 × ρ · NAV`} accent="text-brand-annotation" />
+              <MathCell symbol="g" label="Directional sleeve" value={pct(risk.gross_sleeve)} equation={risk.directional_halted ? 'halted: α ≥ 0.90 → g = 0' : `min(1, σ_t/σ_r) × q`} accent="text-purple-300" />
+              <MathCell symbol="w_s" label="Staking sleeve" value={pct(risk.staking_sleeve)} equation={`0.60 × ρ`} accent="text-brand-positive" />
+              <MathCell symbol="H" label="Short hedge" value={algo(risk.hedge_notional_algo)} equation={`β × w_s × NAV`} accent="text-brand-annotation" />
               <MathCell symbol="h" label="Hedge ratio" value={risk.hedge_ratio.toFixed(4)} equation={`H / (β·w_s·NAV)`} />
-              <MathCell symbol="δ_net" label="Net delta" value={`${risk.delta_net_bps} bps`} equation={risk.net_delta_within_tolerance ? 'within tolerance ✓' : 'outside tolerance ✕'} accent={risk.net_delta_within_tolerance ? 'text-emerald-400' : 'text-red-400'} />
+              <MathCell symbol="δ_net" label="Net delta" value={`${risk.delta_net_bps} bps`} equation={risk.net_delta_within_tolerance ? 'within tolerance ✓' : 'outside tolerance ✕'} accent={risk.net_delta_within_tolerance ? 'text-brand-positive' : 'text-brand-negative'} />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="rounded-xl border border-gray-800 bg-gray-900/70 p-4 space-y-3">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-3 rounded-panel border border-brand-line bg-brand-raised/40 p-4">
               <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-blue-400" />
-                <h3 className="text-sm font-semibold text-white">Allocation</h3>
+                <Layers className="h-4 w-4 text-brand-accent" />
+                <h3 className="text-[13px] font-semibold text-brand-chalk">Allocation</h3>
               </div>
               {[
-                { label: 'Staking sleeve', value: risk.staking_sleeve, color: 'bg-green-500' },
-                { label: 'Directional (paired L/S)', value: risk.gross_sleeve, color: 'bg-pink-500' },
-                { label: 'Hedge notional / NAV', value: risk.hedge_notional_algo / (preview?.inputs.nav_algo || 1), color: 'bg-orange-500' },
+                { label: 'Staking sleeve', value: risk.staking_sleeve, color: 'bg-brand-positive' },
+                { label: 'Directional (paired L/S)', value: risk.gross_sleeve, color: 'bg-purple-400' },
+                { label: 'Hedge notional / NAV', value: risk.hedge_notional_algo / (preview?.inputs.nav_algo || 1), color: 'bg-brand-annotation' },
               ].map((row) => (
                 <div key={row.label}>
-                  <div className="flex justify-between text-[11px] text-gray-400">
+                  <div className="flex justify-between text-[11px] text-brand-muted">
                     <span>{row.label}</span>
-                    <span className="font-mono text-white">{pct(row.value)}</span>
+                    <span className="num font-semibold text-brand-chalk">{pct(row.value)}</span>
                   </div>
-                  <div className="w-full h-2 rounded-full bg-gray-800 mt-1 overflow-hidden">
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-brand-canvas">
                     <div className={`h-full ${row.color}`} style={{ width: `${Math.min(100, row.value * 100)}%` }} />
                   </div>
                 </div>
               ))}
-              <div className="text-[11px] text-gray-500 font-mono pt-1">
+              <div className="num border-t border-brand-line pt-2 text-[11px] text-brand-muted">
                 Daily staking accrual ≈ {risk.daily_staking_accrual_algo.toFixed(6)} ALGO · σ_realized {(risk.sigma_realized_daily * 100).toFixed(2)}%/day
               </div>
             </div>
 
-            <div className="rounded-xl border border-gray-800 bg-gray-900/70 p-4 space-y-2">
+            <div className="space-y-2 rounded-panel border border-brand-line bg-brand-raised/40 p-4">
               <div className="flex items-center gap-2">
-                <Activity className="w-4 h-4 text-orange-400" />
-                <h3 className="text-sm font-semibold text-white">Simulated Perps / Basis Hedge</h3>
+                <Activity className="h-4 w-4 text-brand-annotation" />
+                <h3 className="text-[13px] font-semibold text-brand-chalk">Simulated perps / basis hedge</h3>
               </div>
               {hedge && (
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
-                  <span className="text-gray-500">Venue</span><span className="text-white font-mono">{hedge.venue}</span>
-                  <span className="text-gray-500">Spot / perp mark</span><span className="text-white font-mono">${hedge.spot_price_usd} / ${hedge.perp_mark_usd}</span>
-                  <span className="text-gray-500">Basis</span><span className="text-white font-mono">{hedge.basis_bps} bps</span>
-                  <span className="text-gray-500">Funding (8h)</span><span className="text-white font-mono">{(hedge.funding_rate_8h * 100).toFixed(4)}%</span>
-                  <span className="text-gray-500">Daily funding</span><span className="text-white font-mono">{hedge.daily_funding_algo.toFixed(6)} ALGO</span>
-                  <span className="text-gray-500">Price source</span><span className="text-white font-mono">{hedge.price_source}</span>
+                  <span className="text-brand-muted">Venue</span><span className="num text-brand-chalk">{hedge.venue}</span>
+                  <span className="text-brand-muted">Spot / perp mark</span><span className="num text-brand-chalk">${hedge.spot_price_usd} / ${hedge.perp_mark_usd}</span>
+                  <span className="text-brand-muted">Basis</span><span className="num text-brand-chalk">{hedge.basis_bps} bps</span>
+                  <span className="text-brand-muted">Funding (8h)</span><span className="num text-brand-chalk">{(hedge.funding_rate_8h * 100).toFixed(4)}%</span>
+                  <span className="text-brand-muted">Daily funding</span><span className="num text-brand-chalk">{hedge.daily_funding_algo.toFixed(6)} ALGO</span>
+                  <span className="text-brand-muted">Price source</span><span className="num text-brand-chalk">{hedge.price_source}</span>
                 </div>
               )}
-              <p className="text-[10px] text-gray-500">{hedge?.note}</p>
+              <p className="text-xs text-brand-muted">{hedge?.note}</p>
             </div>
           </div>
 
-          <div className="rounded-xl border border-gray-800 bg-gray-950/60 p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-xs">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              <span className="text-gray-400">Rebalance:</span>
-              <span className={preview?.rebalance.required ? 'text-amber-400 font-semibold' : 'text-emerald-400 font-semibold'}>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-brand-line bg-brand-canvas p-4">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <TrendingUp className="h-4 w-4 text-brand-positive" />
+              <span className="text-brand-muted">Rebalance:</span>
+              <span className={`font-semibold ${preview?.rebalance.required ? 'text-brand-annotation' : 'text-brand-positive'}`}>
                 {preview?.rebalance.required ? 'REQUIRED' : 'NOT REQUIRED'}
               </span>
-              <span className="text-gray-500 font-mono">{preview?.rebalance.reasons.join(', ') || 'none'}</span>
+              <span className="num text-brand-muted">{preview?.rebalance.reasons.join(', ') || 'none'}</span>
               {preview?.rebalance.risk_reducing_only && (
-                <span className="text-[10px] text-amber-300 border border-amber-800/50 rounded px-1.5 py-0.5">
+                <span className="chip border-brand-annotation/25 bg-brand-annotation/10 text-brand-annotation">
                   risk-reducing only (halt active)
                 </span>
               )}
             </div>
-            <div className="text-[10px] text-gray-500 font-mono truncate max-w-full sm:max-w-md" title={preview?.canonical_sha256}>
+            <div className="num max-w-full truncate text-[11px] text-brand-muted sm:max-w-md" title={preview?.canonical_sha256}>
               Canonical v2.1 SHA-256: {preview?.canonical_sha256}
             </div>
           </div>
 
           {state && (
-            <div className="text-[11px] text-gray-500 font-mono">
+            <div className="num text-[11px] text-brand-muted">
               NAV/share: {state.nav_per_share.toFixed(6)} · total shares: {state.total_shares.toFixed(2)} · {state.note}
               {deployment?.explorer_url && (
-                <a href={deployment.explorer_url} target="_blank" rel="noreferrer" className="ml-2 text-blue-400 inline-flex items-center gap-0.5">
-                  App #{deployment.app_id} <ExternalLink className="w-3 h-3" />
+                <a href={deployment.explorer_url} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-0.5 text-brand-accent hover:text-blue-300">
+                  App #{deployment.app_id} <ExternalLink className="h-3 w-3" />
                 </a>
               )}
             </div>
           )}
 
           {snapshots.length > 0 && (
-            <div className="border-t border-gray-800 pt-3">
-              <div className="text-[10px] uppercase tracking-wider text-gray-500 mb-2">Committed risk snapshots</div>
+            <div className="border-t border-brand-line pt-3">
+              <div className="data-label mb-2">Committed risk snapshots</div>
               <div className="space-y-1">
                 {snapshots.map((snapshot) => (
-                  <div key={snapshot.forecast_id} className="flex flex-wrap gap-3 text-[10px] font-mono text-gray-500">
-                    <span className="text-blue-400">{new Date(snapshot.submitted_at).toLocaleString()}</span>
+                  <div key={snapshot.forecast_id} className="num flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-brand-muted">
+                    <span className="text-brand-accent">{new Date(snapshot.submitted_at).toLocaleString()}</span>
                     <span>ρ={snapshot.risk.rho}</span>
                     <span>q={snapshot.risk.q}</span>
                     <span>δ_max={snapshot.risk.delta_max_bps}bps</span>
@@ -315,7 +313,11 @@ export const VaultPanel: React.FC<VaultPanelProps> = ({ assetId, assetSymbol }) 
               </div>
             </div>
           )}
-        </>
+        </div>
+      ) : (
+        <div className="border-t border-brand-line px-5 py-10 text-center text-xs text-brand-muted">
+          {error ? 'Vault preview could not be loaded.' : loading ? 'Evaluating vault risk from backend…' : 'No vault preview returned by the backend.'}
+        </div>
       )}
     </section>
   )

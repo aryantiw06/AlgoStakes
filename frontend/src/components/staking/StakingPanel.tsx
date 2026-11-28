@@ -52,7 +52,7 @@ function fmtDate(iso: string) {
 
 function lockCountdown(expiresAt: string) {
   const diff = new Date(expiresAt).getTime() - Date.now()
-  if (diff <= 0) return 'Unlocked ✅'
+  if (diff <= 0) return 'Unlocked'
   const s = Math.floor(diff / 1000)
   if (s < 60) return `${s}s remaining`
   if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s remaining`
@@ -72,23 +72,23 @@ function PlanCard({
 }) {
   return (
     <button
+      type="button"
       onClick={() => onSelect(plan)}
-      className={`w-full text-left p-4 rounded-xl border transition cursor-pointer ${
+      aria-pressed={selected}
+      className={`w-full rounded-lg border px-4 py-3 text-left transition-colors duration-150 ${
         selected
-          ? 'border-blue-500 bg-blue-950/40 ring-1 ring-blue-500/40'
-          : 'border-gray-800 bg-gray-900/60 hover:border-gray-600'
+          ? 'border-brand-accent bg-brand-accent/10'
+          : 'border-brand-line bg-brand-canvas hover:border-brand-lineStrong'
       }`}
     >
-      <div className="flex items-center justify-between mb-1">
-        <span className="font-bold text-white text-sm">{plan.name}</span>
-        <span className="text-green-400 font-mono font-bold text-sm">{plan.apy_pct}% APY</span>
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[13px] font-semibold text-brand-chalk">{plan.name}</span>
+        <span className="num chip border-brand-positive/25 bg-brand-positive/10 text-brand-positive">{plan.apy_pct}% APY</span>
       </div>
-      <div className="text-xs text-gray-400 mb-2">{plan.description}</div>
-      <div className="flex items-center gap-3 text-xs text-gray-500">
-        <span className="flex items-center gap-1">
-          <Lock className="w-3 h-3" /> {plan.lock_duration_label}
-        </span>
-        <span>Min: {plan.min_stake_algo} ALGO</span>
+      <p className="mt-1.5 text-xs leading-relaxed text-brand-muted">{plan.description}</p>
+      <div className="num mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-brand-muted">
+        <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" />{plan.lock_duration_label}</span>
+        <span>Min {plan.min_stake_algo} ALGO</span>
       </div>
     </button>
   )
@@ -155,42 +155,44 @@ function StakeRow({
     }
   }
 
-  const statusColor =
+  const statusTone =
     stake.status === 'ACTIVE'
-      ? 'text-green-400'
+      ? 'border-brand-positive/25 bg-brand-positive/10 text-brand-positive'
       : stake.status === 'WITHDRAWN'
-      ? 'text-gray-400'
-      : 'text-red-400'
+        ? 'border-brand-lineStrong bg-brand-raised text-brand-muted'
+        : 'border-brand-negative/25 bg-brand-negative/10 text-brand-negative'
 
   return (
-    <div className="bg-gray-900/70 border border-gray-800 rounded-xl overflow-hidden">
+    <div className="overflow-hidden rounded-lg border border-brand-line bg-brand-canvas">
       <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between p-4 text-left cursor-pointer hover:bg-gray-800/30 transition"
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-brand-raised/50"
       >
-        <div className="flex items-center gap-3">
-          <Coins className="w-4 h-4 text-amber-400" />
-          <div>
-            <div className="text-sm font-semibold text-white">
+        <div className="flex min-w-0 items-center gap-3">
+          <Coins className="h-4 w-4 shrink-0 text-brand-annotation" />
+          <div className="min-w-0">
+            <div className="num truncate text-[13px] font-semibold text-brand-chalk">
               {fmtAlgo(stake.staked_amount_microalgos)} ALGO
-              <span className="ml-2 text-xs text-blue-400">Plan {stake.plan_id} • {stake.apy_pct}%</span>
+              <span className="ml-2 text-[11px] font-normal text-brand-accent">Plan {stake.plan_id} · {stake.apy_pct}%</span>
             </div>
-            <div className="text-xs text-gray-500">{lockCountdown(stake.lock_expires_at)}</div>
+            <div className="num mt-0.5 text-[11px] text-brand-muted">{lockCountdown(stake.lock_expires_at)}</div>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className={`text-xs font-semibold ${statusColor}`}>{stake.status}</span>
-          {expanded ? <ChevronUp className="w-4 h-4 text-gray-500" /> : <ChevronDown className="w-4 h-4 text-gray-500" />}
+        <div className="flex shrink-0 items-center gap-2">
+          <span className={`chip ${statusTone}`}>{stake.status}</span>
+          {expanded ? <ChevronUp className="h-3.5 w-3.5 text-brand-muted" /> : <ChevronDown className="h-3.5 w-3.5 text-brand-muted" />}
         </div>
       </button>
 
       {expanded && (
-        <div className="border-t border-gray-800 p-4 space-y-3 text-xs">
-          <div className="grid grid-cols-2 gap-2 text-gray-400">
-            <div>Staked: <span className="text-white font-mono">{fmtAlgo(stake.staked_amount_microalgos)} ALGO</span></div>
-            <div>Total Claimed: <span className="text-green-400 font-mono">{fmtAlgo(stake.total_claimed_microalgos)} ALGO</span></div>
-            <div>Est. Pending: <span className="text-amber-400 font-mono">{fmtAlgo(stake.estimated_pending_reward_microalgos)} ALGO</span></div>
-            <div>Lock Expires: <span className="text-white">{fmtDate(stake.lock_expires_at)}</span></div>
+        <div className="space-y-3 border-t border-brand-line px-4 py-3 text-[11px]">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-brand-muted">
+            <div>Staked <span className="num block font-semibold text-brand-chalk">{fmtAlgo(stake.staked_amount_microalgos)} ALGO</span></div>
+            <div>Total claimed <span className="num block font-semibold text-brand-positive">{fmtAlgo(stake.total_claimed_microalgos)} ALGO</span></div>
+            <div>Est. pending <span className="num block font-semibold text-brand-annotation">{fmtAlgo(stake.estimated_pending_reward_microalgos)} ALGO</span></div>
+            <div>Lock expires <span className="block text-brand-chalk">{fmtDate(stake.lock_expires_at)}</span></div>
           </div>
 
           {stake.stake_txid && (
@@ -198,34 +200,37 @@ function StakeRow({
               href={`https://testnet.explorer.perawallet.app/tx/${stake.stake_txid}`}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-1 text-blue-400 hover:text-blue-300"
+              className="inline-flex items-center gap-1 text-brand-accent hover:text-blue-300"
             >
-              <ExternalLink className="w-3 h-3" /> View stake txn on explorer
+              <ExternalLink className="h-3 w-3" /> View stake txn on explorer
             </a>
           )}
 
           {txError && (
-            <div className="p-2 bg-red-950/30 border border-red-800/50 rounded-lg text-red-300">
-              {txError}
+            <div className="flex items-start gap-2 rounded-lg border border-brand-negative/25 bg-brand-negative/10 px-3 py-2 text-brand-negative">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{txError}</span>
             </div>
           )}
 
           {stake.status === 'ACTIVE' && (
             <div className="flex gap-2 pt-1">
               <button
+                type="button"
                 onClick={handleClaim}
                 disabled={claiming || stake.estimated_pending_reward_microalgos <= 0}
-                className="flex-1 py-1.5 rounded-lg bg-green-900/40 hover:bg-green-800/50 text-green-300 border border-green-800/50 transition text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="btn-quiet flex-1 !border-brand-positive/25 !bg-brand-positive/10 !text-brand-positive hover:!bg-brand-positive/15"
               >
-                {claiming ? <RefreshCw className="w-3 h-3 animate-spin mx-auto" /> : 'Claim Rewards'}
+                {claiming ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Claim rewards'}
               </button>
               <button
+                type="button"
                 onClick={handleWithdraw}
                 disabled={withdrawing || !stake.is_withdrawable}
                 title={!stake.is_withdrawable ? 'Lock period not yet expired' : ''}
-                className="flex-1 py-1.5 rounded-lg bg-blue-900/40 hover:bg-blue-800/50 text-blue-300 border border-blue-800/50 transition text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="btn-quiet flex-1"
               >
-                {withdrawing ? <RefreshCw className="w-3 h-3 animate-spin mx-auto" /> : 'Withdraw'}
+                {withdrawing ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Withdraw'}
               </button>
             </div>
           )}
@@ -358,7 +363,7 @@ export const StakingPanel: React.FC = () => {
         stake_start_timestamp: Math.floor(Date.now() / 1000),
       })
 
-      setStakingSuccess(`✅ Staked ${amountAlgo} ALGO in Plan ${selectedPlan.plan_id} — TxID: ${stakeTxId}`)
+      setStakingSuccess(`Staked ${amountAlgo} ALGO in Plan ${selectedPlan.plan_id} — TxID: ${stakeTxId}`)
       setStakeAmountAlgo('')
       await refreshBalance()
       await loadPortfolio()
@@ -391,206 +396,224 @@ export const StakingPanel: React.FC = () => {
 
   if (!isConnected) {
     return (
-      <div className="bg-gray-900/60 border border-gray-800 rounded-2xl p-8 text-center space-y-3">
-        <Coins className="w-10 h-10 text-amber-400 mx-auto opacity-60" />
-        <h3 className="text-white font-semibold">Connect Pera Wallet to Stake</h3>
-        <p className="text-sm text-gray-400">
-          Connect your Pera Wallet using the button in the navigation bar to access staking plans and manage your positions.
-        </p>
-      </div>
-
+      <section className="panel flex justify-center px-6 py-12">
+        <div className="flex max-w-xl items-start gap-3 text-left">
+          <Coins className="mt-0.5 h-5 w-5 shrink-0 text-brand-annotation" />
+          <div>
+            <h3 className="text-sm font-semibold text-brand-chalk">Connect Pera Wallet to stake</h3>
+            <p className="mt-2 text-xs leading-relaxed text-brand-muted">
+              Connect your Pera Wallet using the button in the navigation bar to access staking plans and manage your positions.
+            </p>
+          </div>
+        </div>
+      </section>
     )
   }
 
   const activePlans = contractInfo?.plans || []
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-bold text-white flex items-center gap-2">
-            <Coins className="w-5 h-5 text-amber-400" /> AlgoStakes — ALGO Staking
-          </h2>
-          <p className="text-xs text-gray-400 mt-0.5">
-            Smart contract on Algorand TestNet
-            {contractInfo && (
-              <a
-                href={contractInfo.explorer_url}
-                target="_blank"
-                rel="noreferrer"
-                className="ml-2 text-blue-400 hover:text-blue-300 inline-flex items-center gap-0.5"
-              >
-                App #{contractInfo.app_id} <ExternalLink className="w-2.5 h-2.5" />
-              </a>
-            )}
-          </p>
-        </div>
-        <button
-          onClick={loadPortfolio}
-          disabled={loadingPortfolio}
-          className="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white transition cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${loadingPortfolio ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
-
-      <p className="text-xs text-gray-500">
-        Rewards are estimates based on the displayed APY and elapsed time. Claims depend on the funded TestNet reward reserve; returns are not guaranteed.
-      </p>
-
-      <section className="bg-gray-900/60 border border-gray-800 rounded-xl p-4 space-y-3">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Ask Gemini about this portfolio</h3>
-          <p className="text-xs text-gray-500 mt-1">Answers use current AlgoStakes records. Gemini cannot sign or submit transactions.</p>
-        </div>
-        <div className="flex gap-2">
-          <input
-            value={assistantQuestion}
-            onChange={(event) => setAssistantQuestion(event.target.value)}
-            onKeyDown={(event) => { if (event.key === 'Enter') void askAssistant() }}
-            maxLength={1000}
-            placeholder="Ask about a stake, reward estimate, or lock period..."
-            className="min-w-0 flex-1 rounded-lg bg-gray-950 border border-gray-700 px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-blue-500"
-          />
+    <div className="space-y-5">
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h2 className="text-sm font-semibold text-brand-chalk">ALGO staking</h2>
+            <p className="mt-1 text-xs text-brand-muted">
+              Smart contract on Algorand TestNet
+              {contractInfo && (
+                <a
+                  href={contractInfo.explorer_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ml-2 inline-flex items-center gap-0.5 text-brand-accent hover:text-blue-300"
+                >
+                  App #{contractInfo.app_id} <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </p>
+          </div>
           <button
-            onClick={() => void askAssistant()}
-            disabled={askingAssistant || !assistantQuestion.trim()}
-            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold"
-          >{askingAssistant ? 'Thinking…' : 'Ask'}</button>
+            type="button"
+            onClick={loadPortfolio}
+            disabled={loadingPortfolio}
+            className="btn-quiet !px-2.5 !py-1.5"
+            title="Refresh portfolio"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingPortfolio ? 'animate-spin' : ''}`} />
+          </button>
         </div>
-        {assistantError && <p className="text-xs text-red-300">{assistantError}</p>}
-        {assistantAnswer && <p className="text-sm text-gray-300 whitespace-pre-wrap">{assistantAnswer}</p>}
+
+        <div className="space-y-4 px-5 py-4">
+          <p className="text-xs leading-relaxed text-brand-muted">
+            Rewards are estimates based on the displayed APY and elapsed time. Claims depend on the funded TestNet reward reserve; returns are not guaranteed.
+          </p>
+
+          <div className="rounded-panel border border-brand-line bg-brand-canvas p-4">
+            <h3 className="text-[13px] font-semibold text-brand-chalk">Ask Gemini about this portfolio</h3>
+            <p className="mt-1 text-xs text-brand-muted">Answers use current AlgoStakes records. Gemini cannot sign or submit transactions.</p>
+            <div className="mt-3 flex gap-2">
+              <input
+                value={assistantQuestion}
+                onChange={(event) => setAssistantQuestion(event.target.value)}
+                onKeyDown={(event) => { if (event.key === 'Enter') void askAssistant() }}
+                maxLength={1000}
+                placeholder="Ask about a stake, reward estimate, or lock period..."
+                className="num min-w-0 flex-1 rounded-lg border border-brand-line bg-brand-raised px-3 py-2 text-xs text-brand-chalk placeholder:text-brand-muted focus:border-brand-accent focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => void askAssistant()}
+                disabled={askingAssistant || !assistantQuestion.trim()}
+                className="btn-primary !px-3 !py-2"
+              >
+                {askingAssistant ? 'Thinking…' : 'Ask'}
+              </button>
+            </div>
+            {assistantError && <p className="mt-2 text-xs text-brand-negative">{assistantError}</p>}
+            {assistantAnswer && <p className="mt-3 whitespace-pre-wrap text-xs leading-relaxed text-brand-chalk/85">{assistantAnswer}</p>}
+          </div>
+
+          {portfolio && (
+            <div className="grid gap-px overflow-hidden rounded-panel border border-brand-line bg-brand-line sm:grid-cols-3">
+              <div className="bg-brand-panel px-4 py-4 text-center">
+                <div className="data-label">Total staked</div>
+                <div className="num mt-2 text-lg font-semibold text-brand-chalk">{fmtAlgo(portfolio.total_staked_microalgos, 2)} ALGO</div>
+              </div>
+              <div className="bg-brand-panel px-4 py-4 text-center">
+                <div className="data-label">Est. pending rewards</div>
+                <div className="num mt-2 text-lg font-semibold text-brand-positive">{fmtAlgo(portfolio.estimated_pending_rewards_microalgos, 6)} ALGO</div>
+              </div>
+              <div className="bg-brand-panel px-4 py-4 text-center">
+                <div className="data-label">Total claimed</div>
+                <div className="num mt-2 text-lg font-semibold text-brand-annotation">{fmtAlgo(portfolio.total_claimed_microalgos, 4)} ALGO</div>
+              </div>
+            </div>
+          )}
+        </div>
       </section>
 
-      {/* Portfolio Summary */}
-      {portfolio && (
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-gray-900/60 border border-gray-800 rounded-xl p-4 text-center">
-            <div className="text-xs text-gray-500 mb-1">Total Staked</div>
-            <div className="text-lg font-bold text-white font-mono">{fmtAlgo(portfolio.total_staked_microalgos, 2)} ALGO</div>
-          </div>
-          <div className="bg-gray-900/60 border border-green-900/40 rounded-xl p-4 text-center">
-            <div className="text-xs text-gray-500 mb-1">Est. Pending Rewards</div>
-            <div className="text-lg font-bold text-green-400 font-mono">{fmtAlgo(portfolio.estimated_pending_rewards_microalgos, 6)} ALGO</div>
-          </div>
-          <div className="bg-gray-900/60 border border-gray-800 rounded-xl p-4 text-center">
-            <div className="text-xs text-gray-500 mb-1">Total Claimed</div>
-            <div className="text-lg font-bold text-amber-400 font-mono">{fmtAlgo(portfolio.total_claimed_microalgos, 4)} ALGO</div>
-          </div>
-        </div>
-      )}
-
       {portfolio && portfolio.transaction_history.length > 0 && (
-        <section className="bg-gray-900/60 border border-gray-800 rounded-xl p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-white">Staking transaction history</h3>
-          <div className="space-y-2">
+        <section className="panel">
+          <div className="panel-head">
+            <h3 className="text-[13px] font-semibold text-brand-chalk">Staking transaction history</h3>
+            <span className="num chip border-brand-line bg-brand-canvas text-brand-muted">{portfolio.transaction_history.length} TXNS</span>
+          </div>
+          <div className="divide-y divide-brand-line/70 px-5">
             {portfolio.transaction_history.map((transaction) => (
-              <div key={transaction.txid} className="flex flex-wrap items-center justify-between gap-2 text-xs border-t border-gray-800 pt-2">
-                <div className="flex items-center gap-2 text-gray-300">
+              <div key={transaction.txid} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2 text-brand-chalk/80">
                   <span className="capitalize">{transaction.tx_type}</span>
-                  <span className={transaction.confirmation_status === 'CONFIRMED' ? 'text-emerald-400' : 'text-amber-400'}>
+                  <span className={`chip ${transaction.confirmation_status === 'CONFIRMED' ? 'border-brand-positive/25 bg-brand-positive/10 text-brand-positive' : 'border-brand-annotation/25 bg-brand-annotation/10 text-brand-annotation'}`}>
                     {transaction.confirmation_status}
                   </span>
-                  {transaction.confirmed_round && <span className="text-gray-600">Round {transaction.confirmed_round}</span>}
+                  {transaction.confirmed_round && <span className="num text-brand-muted">Round {transaction.confirmed_round}</span>}
                 </div>
                 <a
                   href={`https://testnet.explorer.perawallet.app/tx/${transaction.txid}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-mono text-blue-400 hover:text-blue-300"
-                >{transaction.txid.slice(0, 8)}…{transaction.txid.slice(-6)} <ExternalLink className="w-3 h-3" /></a>
+                  className="num inline-flex items-center gap-1 text-brand-accent hover:text-blue-300"
+                >
+                  {transaction.txid.slice(0, 8)}…{transaction.txid.slice(-6)} <ExternalLink className="h-3 w-3" />
+                </a>
               </div>
             ))}
           </div>
         </section>
       )}
 
-      {/* New Stake Form */}
-      <div className="bg-gray-900/60 border border-gray-800 rounded-2xl p-5 space-y-4">
-        <h3 className="text-sm font-semibold text-gray-200 flex items-center gap-2">
-          <Zap className="w-4 h-4 text-blue-400" /> Create New Stake
-        </h3>
-
-        {/* Plan selection */}
-        <div className="grid grid-cols-1 gap-3">
-          {activePlans.map((plan) => (
-            <PlanCard
-              key={plan.plan_id}
-              plan={plan}
-              selected={selectedPlan?.plan_id === plan.plan_id}
-              onSelect={setSelectedPlan}
-            />
-          ))}
+      <section className="panel">
+        <div className="panel-head">
+          <div>
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-brand-chalk">
+              <Zap className="h-4 w-4 text-brand-accent" /> Create new stake
+            </h3>
+            <p className="mt-1 text-xs text-brand-muted">Select a plan, enter an amount, then sign in Pera Wallet.</p>
+          </div>
         </div>
 
-        {/* Amount input */}
-        {selectedPlan && (
-          <div>
-            <label className="block text-xs text-gray-400 mb-1.5">
-              Stake Amount (ALGO) — min {selectedPlan.min_stake_algo} ALGO
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="number"
-                min={selectedPlan.min_stake_algo}
-                step="0.5"
-                value={stakeAmountAlgo}
-                onChange={(e) => setStakeAmountAlgo(e.target.value)}
-                placeholder={`e.g. ${selectedPlan.min_stake_algo}`}
-                className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 font-mono"
+        <div className="space-y-5 px-5 py-5">
+          <div className="grid gap-3">
+            {activePlans.map((plan) => (
+              <PlanCard
+                key={plan.plan_id}
+                plan={plan}
+                selected={selectedPlan?.plan_id === plan.plan_id}
+                onSelect={setSelectedPlan}
               />
-              {algoBalance !== null && (
-                <button
-                  onClick={() => setStakeAmountAlgo(Math.max(selectedPlan.min_stake_algo, algoBalance - 0.5).toFixed(2))}
-                  className="px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white text-xs transition cursor-pointer"
-                >
-                  Max
-                </button>
+            ))}
+          </div>
+
+          {selectedPlan && (
+            <div>
+              <label className="data-label mb-1.5 block" htmlFor="stake-amount">
+                Stake amount (ALGO) — min {selectedPlan.min_stake_algo} ALGO
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="stake-amount"
+                  type="number"
+                  min={selectedPlan.min_stake_algo}
+                  step="0.5"
+                  value={stakeAmountAlgo}
+                  onChange={(e) => setStakeAmountAlgo(e.target.value)}
+                  placeholder={`e.g. ${selectedPlan.min_stake_algo}`}
+                  className="num min-w-0 flex-1 rounded-lg border border-brand-line bg-brand-canvas px-3 py-2 text-sm text-brand-chalk placeholder:text-brand-muted focus:border-brand-accent focus:outline-none"
+                />
+                {algoBalance !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setStakeAmountAlgo(Math.max(selectedPlan.min_stake_algo, algoBalance - 0.5).toFixed(2))}
+                    className="btn-quiet"
+                  >
+                    Max
+                  </button>
+                )}
+              </div>
+              {stakeAmountAlgo && selectedPlan && (
+                <div className="num mt-1.5 text-[11px] text-brand-positive">
+                  Est. annual reward: {((parseFloat(stakeAmountAlgo) || 0) * selectedPlan.apy_pct / 100).toFixed(4)} ALGO
+                </div>
               )}
             </div>
-            {stakeAmountAlgo && selectedPlan && (
-              <div className="mt-1 text-xs text-green-400 font-mono">
-                Est. annual reward: {((parseFloat(stakeAmountAlgo) || 0) * selectedPlan.apy_pct / 100).toFixed(4)} ALGO
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Error / Success */}
-        {stakingError && (
-          <div className="flex items-center gap-2 p-3 bg-red-950/30 border border-red-800/50 rounded-xl text-red-300 text-xs">
-            <AlertTriangle className="w-4 h-4 shrink-0" /> {stakingError}
-          </div>
-        )}
-        {stakingSuccess && (
-          <div className="flex items-start gap-2 p-3 bg-green-950/30 border border-green-800/50 rounded-xl text-green-300 text-xs font-mono break-all">
-            <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" /> {stakingSuccess}
-          </div>
-        )}
-        {staking && stakingStep && (
-          <div className="flex items-center gap-2 text-blue-400 text-xs animate-pulse">
-            <RefreshCw className="w-3 h-3 animate-spin" /> {stakingStep}
-          </div>
-        )}
-
-        <button
-          onClick={handleStake}
-          disabled={staking || !selectedPlan || !stakeAmountAlgo}
-          className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center justify-center gap-2"
-        >
-          {staking ? (
-            <><RefreshCw className="w-4 h-4 animate-spin" /> Processing...</>
-          ) : (
-            <><TrendingUp className="w-4 h-4" /> Stake ALGO</>
           )}
-        </button>
-      </div>
 
-      {/* Active Stakes */}
+          {stakingError && (
+            <div className="flex items-start gap-2 rounded-lg border border-brand-negative/25 bg-brand-negative/10 px-3 py-2.5 text-xs text-brand-negative">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{stakingError}</span>
+            </div>
+          )}
+          {stakingSuccess && (
+            <div className="flex items-start gap-2 rounded-lg border border-brand-positive/25 bg-brand-positive/10 px-3 py-2.5 text-xs text-brand-positive">
+              <CheckCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span className="num break-all">{stakingSuccess}</span>
+            </div>
+          )}
+          {staking && stakingStep && (
+            <div className="flex items-center gap-2 text-xs text-brand-accent">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" /> {stakingStep}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleStake}
+            disabled={staking || !selectedPlan || !stakeAmountAlgo}
+            className="btn-primary w-full"
+          >
+            {staking ? <RefreshCw className="h-4 w-4 animate-spin" /> : <TrendingUp className="h-4 w-4" />}
+            {staking ? 'Processing…' : 'Stake ALGO'}
+          </button>
+        </div>
+      </section>
+
       {portfolio && portfolio.active_stakes.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-gray-300">Active Stakes ({portfolio.active_stakes.length})</h3>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-[13px] font-semibold text-brand-chalk">Active stakes</h3>
+            <span className="num chip border-brand-line bg-brand-canvas text-brand-muted">{portfolio.active_stakes.length}</span>
+          </div>
           {portfolio.active_stakes.map((stake) => (
             <StakeRow
               key={stake.id}
@@ -601,13 +624,15 @@ export const StakingPanel: React.FC = () => {
               onRefresh={loadPortfolio}
             />
           ))}
-        </div>
+        </section>
       )}
 
-      {/* Completed Stakes */}
       {portfolio && portfolio.completed_stakes.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-gray-500">Completed Stakes ({portfolio.completed_stakes.length})</h3>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-[13px] font-semibold text-brand-muted">Completed stakes</h3>
+            <span className="num chip border-brand-line bg-brand-canvas text-brand-muted">{portfolio.completed_stakes.length}</span>
+          </div>
           {portfolio.completed_stakes.map((stake) => (
             <StakeRow
               key={stake.id}
@@ -618,11 +643,11 @@ export const StakingPanel: React.FC = () => {
               onRefresh={loadPortfolio}
             />
           ))}
-        </div>
+        </section>
       )}
 
       {portfolio && portfolio.active_stakes.length === 0 && portfolio.completed_stakes.length === 0 && (
-        <div className="text-center py-8 text-gray-500 text-sm">
+        <div className="panel px-5 py-10 text-center text-xs text-brand-muted">
           No staking positions yet. Select a plan above to get started.
         </div>
       )}

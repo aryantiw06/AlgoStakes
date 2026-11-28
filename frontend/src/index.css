@@ -1,15 +1,139 @@
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-700.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import '@fontsource/ibm-plex-mono/latin-600.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
   color-scheme: dark;
+  --canvas: #070B12;
+  --panel: #0E1622;
+  --raised: #131E2C;
+  --line: #1E2B3A;
+  --chalk: #E9EFF5;
+  --accent: #6E8CFF;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
-  background-color: #0b0f19;
-  color: #f3f4f6;
+  min-height: 100vh;
+  background-color: var(--canvas);
+  color: var(--chalk);
+  font-family: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+h1, h2, h3, h4 {
+  text-wrap: balance;
+}
+
+/* Browser surfaces belong to the system too. */
+::selection {
+  background: rgba(110, 140, 255, 0.32);
+  color: #F5F8FB;
+}
+
+input,
+textarea,
+[contenteditable='true'] {
+  caret-color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2C3B4E var(--canvas);
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--canvas);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #2C3B4E;
+  border: 2px solid var(--canvas);
+  border-radius: 99px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #4C6077;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-panel border border-brand-line bg-brand-panel shadow-panel;
+  }
+
+  .panel-head {
+    @apply flex flex-wrap items-start justify-between gap-4 border-b border-brand-line px-5 py-4;
+  }
+
+  .data-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-muted;
+  }
+
+  .num {
+    @apply font-mono tabular-nums tracking-tight;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand-accent px-4 py-2.5 text-sm font-semibold text-brand-canvas transition-colors duration-150 hover:bg-blue-300 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-brand-accent;
+  }
+
+  .btn-quiet {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-brand-line bg-brand-raised px-3.5 py-2 text-xs font-semibold text-brand-chalk transition-colors duration-150 hover:border-brand-lineStrong hover:bg-[#182535] disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold;
+  }
+
+  .segmented {
+    @apply inline-flex items-center gap-0.5 rounded-lg border border-brand-line bg-brand-canvas p-0.5;
+  }
+
+  .segment {
+    @apply rounded-md px-3 py-1.5 text-[11px] font-semibold text-brand-muted transition-colors duration-150 hover:text-brand-chalk;
+  }
+
+  .segment-active {
+    @apply bg-brand-raised text-brand-chalk shadow-sm;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-md bg-brand-raised;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
