@@ -1,139 +1,111 @@
-import { LineChart, Globe, Shield, AlertOctagon } from 'lucide-react'
+import { LineChart, Globe, Shield, AlertOctagon, type LucideIcon } from 'lucide-react'
 import { AgentAnalysis } from '../../types/forecast'
 
 interface AgentGridProps {
   analyses: AgentAnalysis[]
 }
 
-const AGENT_CONFIGS: Record<
-  string,
-  { label: string; icon: any; color: string; desc: string }
-> = {
+const AGENT_CONFIGS: Record<string, { label: string; icon: LucideIcon; desc: string }> = {
   TECHNICAL_ANALYST: {
     label: 'Technical Analyst',
     icon: LineChart,
-    color: 'text-blue-400',
-    desc: 'EMA crosses, RSI momentum, and Bollinger bands',
+    desc: 'EMA crosses, RSI momentum, Bollinger bands',
   },
   MACRO_SENTIMENT_ANALYST: {
     label: 'Macro Sentiment',
     icon: Globe,
-    color: 'text-indigo-400',
     desc: 'Volume regime and crypto liquidity flow',
   },
   QUANT_RISK_ANALYST: {
     label: 'Quant Risk',
     icon: Shield,
-    color: 'text-emerald-400',
-    desc: 'ATR volatility, drawdown, and stop buffer',
+    desc: 'ATR volatility, drawdown, stop buffer',
   },
   ADVERSARIAL_CONTRARIAN: {
     label: "Devil's Advocate",
     icon: AlertOctagon,
-    color: 'text-amber-400',
     desc: 'Counter-thesis and false breakout detection',
   },
 }
 
 export function AgentGrid({ analyses }: AgentGridProps) {
+  if (analyses.length === 0) {
+    return (
+      <section className="panel p-5 text-xs text-brand-muted">
+        No specialist analyses are attached to this forecast.
+      </section>
+    )
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <section className="panel">
+      <div className="panel-head">
         <div>
-          <h3 className="text-lg font-bold text-white tracking-tight">Specialist AI Agents</h3>
-          <p className="text-xs text-gray-400">
-            Four independent perspectives powered by Google GenAI with structured evidence schemas
+          <h2 className="text-sm font-semibold text-brand-chalk">Specialist analyses</h2>
+          <p className="mt-1 text-[11px] text-brand-muted">
+            Four independent perspectives with structured evidence · Google GenAI
           </p>
         </div>
+        <span className="chip border-brand-line bg-brand-canvas text-brand-muted">{analyses.length} AGENTS</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="divide-y divide-brand-line/70 px-5 py-5">
         {analyses.map((agent) => {
-          const cfg = AGENT_CONFIGS[agent.agent_role] || {
+          const cfg = AGENT_CONFIGS[agent.agent_role] ?? {
             label: agent.agent_role,
             icon: LineChart,
-            color: 'text-gray-400',
             desc: '',
           }
           const Icon = cfg.icon
           const isBull = agent.stance > 0.1
           const isBear = agent.stance < -0.1
+          const stanceClass = isBull
+            ? 'border-brand-positive/25 bg-brand-positive/10 text-brand-positive'
+            : isBear
+              ? 'border-brand-negative/25 bg-brand-negative/10 text-brand-negative'
+              : 'border-brand-lineStrong bg-brand-raised text-brand-chalk'
 
           return (
-            <div
-              key={agent.agent_role}
-              className="bg-[#111827] border border-gray-800 rounded-2xl p-5 shadow-lg flex flex-col justify-between space-y-4"
-            >
-              <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-gray-800">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-8 h-8 rounded-lg bg-gray-900 border border-gray-800 flex items-center justify-center">
-                      <Icon className={`w-4 h-4 ${cfg.color}`} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-white">{cfg.label}</h4>
-                      <p className="text-[11px] text-gray-400">{cfg.desc}</p>
-                    </div>
+            <article key={agent.agent_role} className="py-4 first:pt-0 last:pb-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-brand-raised text-brand-accent">
+                    <Icon className="h-4 w-4" strokeWidth={1.8} />
                   </div>
-
-                  {/* Stance Indicator */}
-                  <div className="text-right">
-                    <span
-                      className={`text-xs font-mono font-bold px-2 py-0.5 rounded-md ${
-                        isBull
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                          : isBear
-                          ? 'bg-red-500/10 text-red-400 border border-red-500/20'
-                          : 'bg-gray-800 text-gray-400 border border-gray-700'
-                      }`}
-                    >
-                      {agent.stance > 0 ? '+' : ''}
-                      {agent.stance.toFixed(2)} STANCE
-                    </span>
-                    <div className="text-[10px] text-gray-500 mt-1">
-                      {(agent.confidence * 100).toFixed(0)}% Conviction
-                    </div>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-[13px] font-semibold text-brand-chalk">{cfg.label}</h3>
+                    <p className="mt-0.5 text-[11px] leading-snug text-brand-muted">{cfg.desc}</p>
                   </div>
                 </div>
-
-                {/* Thesis */}
-                <p className="text-xs text-gray-300 mt-3 leading-relaxed font-sans">
-                  {agent.thesis}
-                </p>
-
-                {/* Structured Evidence Items */}
-                {agent.key_evidence && agent.key_evidence.length > 0 && (
-                  <div className="mt-3 space-y-1.5">
-                    {agent.key_evidence.map((ev, idx) => (
-                      <div
-                        key={idx}
-                        className="text-[11px] bg-gray-900/90 border border-gray-800/80 px-2.5 py-1.5 rounded-lg flex items-center justify-between"
-                      >
-                        <span className="font-mono text-gray-400">{ev.source}:</span>
-                        <span className="font-semibold text-white ml-1">{ev.value}</span>
-                        <span className="text-gray-400 ml-2 text-right truncate">
-                          ({ev.interpretation})
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Version & Prompt Metadata Footer */}
-              <div className="pt-2 border-t border-gray-800/60 flex items-center justify-between text-[10px] text-gray-500 font-mono">
-                <span>Prompt: {agent.prompt_version}</span>
-                <span>
-                  P: {(agent.probabilities.bullish * 100).toFixed(0)}% B /{' '}
-                  {(agent.probabilities.neutral * 100).toFixed(0)}% N /{' '}
-                  {(agent.probabilities.bearish * 100).toFixed(0)}% B
+                <span className={`chip shrink-0 ${stanceClass}`}>
+                  <span className="num">{agent.stance > 0 ? '+' : ''}{agent.stance.toFixed(2)}</span>
                 </span>
               </div>
-            </div>
+
+              <p className="mt-3 text-[12px] leading-relaxed text-brand-chalk/80">{agent.thesis}</p>
+
+              {agent.key_evidence && agent.key_evidence.length > 0 && (
+                <dl className="mt-3 space-y-1.5">
+                  {agent.key_evidence.map((evidence, index) => (
+                    <div key={index} className="flex flex-wrap items-baseline gap-x-2 rounded-md border border-brand-line/70 bg-brand-raised/40 px-2.5 py-1.5 text-[11px]">
+                      <dt className="num text-brand-accent">{evidence.source}</dt>
+                      <dd className="num font-semibold text-brand-chalk">{evidence.value}</dd>
+                      <dd className="text-brand-muted">{evidence.interpretation}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              <div className="num mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-brand-line/70 pt-2.5 text-[11px] text-brand-muted">
+                <span>PROMPT {agent.prompt_version}</span>
+                <span>
+                  {(agent.probabilities.bullish * 100).toFixed(0)}% B · {(agent.probabilities.neutral * 100).toFixed(0)}% N · {(agent.probabilities.bearish * 100).toFixed(0)}% S · {(agent.confidence * 100).toFixed(0)}% CONV
+                </span>
+              </div>
+            </article>
           )
         })}
       </div>
-    </div>
+    </section>
   )
 }

@@ -1,0 +1,125 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: AlgoStakes",
+  "extensions": {
+    "colorMeta": {
+      "canvas": { "role": "neutral", "displayName": "Observation Canvas", "canonical": "#070B12", "tonalRamp": ["#03050A", "#070B12", "#0B111B", "#101824", "#16202E", "#1D2939", "#26364A", "#34485F"] },
+      "panel": { "role": "neutral", "displayName": "Instrument Panel", "canonical": "#0E1622", "tonalRamp": ["#060A11", "#0E1622", "#14202F", "#1B2A3C", "#23364A", "#2D4359", "#38506A", "#45607B"] },
+      "raised": { "role": "neutral", "displayName": "Raised Instrument", "canonical": "#131E2C", "tonalRamp": ["#090E16", "#131E2C", "#1A2738", "#223144", "#2B3C51", "#36495F", "#42576F", "#506680"] },
+      "line": { "role": "neutral", "displayName": "Coordinate Hairline", "canonical": "#1E2B3A", "tonalRamp": ["#0C131D", "#1E2B3A", "#273649", "#314256", "#3C4F64", "#495D73", "#576C83", "#677C93"] },
+      "line-strong": { "role": "neutral", "displayName": "Coordinate Hairline Strong", "canonical": "#2C3B4E", "tonalRamp": ["#141C27", "#2C3B4E", "#36475B", "#415469", "#4D6278", "#5A7087", "#687F97", "#7890A7"] },
+      "chalk": { "role": "neutral", "displayName": "Chalk", "canonical": "#E9EFF5", "tonalRamp": ["#2A333E", "#44515F", "#5F6E7E", "#7B8A99", "#97A5B3", "#B4C0CB", "#D3DBE3", "#E9EFF5"] },
+      "muted": { "role": "neutral", "displayName": "Muted Chalk", "canonical": "#8FA1B5", "tonalRamp": ["#24303D", "#354453", "#475868", "#5A6C7D", "#6E8294", "#8396A8", "#A5B4C3", "#C5D0DA"] },
+      "accent": { "role": "primary", "displayName": "Signal Indigo", "canonical": "#6E8CFF", "tonalRamp": ["#101B3D", "#1B2C66", "#2E4499", "#415DCC", "#5474F2", "#6E8CFF", "#9DB4FF", "#DCE6FF"] },
+      "accent-hover": { "role": "primary", "displayName": "Signal Indigo Hover", "canonical": "#9DB4FF", "tonalRamp": ["#1B2C66", "#2E4499", "#415DCC", "#5474F2", "#6E8CFF", "#9DB4FF", "#B9CBFF", "#EEF3FF"] },
+      "positive": { "role": "semantic", "displayName": "Positive Movement", "canonical": "#2FD39B", "tonalRamp": ["#07291F", "#0A3B2D", "#0C4A38", "#147957", "#199A70", "#24B887", "#2FD39B", "#6FE0B8"] },
+      "negative": { "role": "semantic", "displayName": "Negative Movement", "canonical": "#FF6B72", "tonalRamp": ["#280B12", "#4A1620", "#7A2430", "#B3313B", "#D83F4A", "#EF525C", "#FF6B72", "#FF9CA2"] },
+      "annotation": { "role": "semantic", "displayName": "Annotation Amber", "canonical": "#F2B65A", "tonalRamp": ["#2A1B08", "#4A3010", "#6F4A1B", "#9C6020", "#C58229", "#E5A23E", "#F2B65A", "#FFDCA3"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Header title", "purpose": "The single page-level title in the utility header." },
+      "headline": { "displayName": "Panel title", "purpose": "Panel headings and active navigation items." },
+      "title": { "displayName": "Compact title", "purpose": "Specialist names and compact list headings." },
+      "body": { "displayName": "Body", "purpose": "Primary copy and supporting prose." },
+      "label": { "displayName": "Data label", "purpose": "Uppercase structural labels and metadata keys." },
+      "mono": { "displayName": "Instrument numerals", "purpose": "Prices, probabilities, identifiers, and tabular data." }
+    },
+    "shadows": [
+      { "name": "panel", "value": "0 1px 2px rgba(0,0,0,.35), 0 12px 32px -18px rgba(0,0,0,.8)", "purpose": "Default ambient elevation for top-level panels." },
+      { "name": "lift", "value": "0 8px 28px -12px rgba(0,0,0,.75)", "purpose": "Protected verification dialog elevation." }
+    ],
+    "motion": [
+      { "name": "state-transition", "value": "150ms ease", "purpose": "Control hover, border, and background transitions." },
+      { "name": "reduced-motion", "value": "0.01ms", "purpose": "All animation and transition durations under prefers-reduced-motion." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "2xl", "value": "1536px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Commits an action such as running the forecast pipeline.",
+      "html": "<button class=\"ds-btn-primary\">Run forecast pipeline</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:0; border-radius:8px; padding:10px 16px; background:var(--accent, #6E8CFF); color:var(--canvas, #070B12); font:600 14px/20px 'IBM Plex Sans', sans-serif; cursor:pointer; transition:background-color 150ms ease; } .ds-btn-primary:hover { background:#9DB4FF; } .ds-btn-primary:focus-visible { outline:2px solid #6E8CFF; outline-offset:2px; } .ds-btn-primary:disabled { opacity:.45; cursor:not-allowed; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Secondary action with a hairline border and raised neutral surface.",
+      "html": "<button class=\"ds-btn-quiet\">Retry query</button>",
+      "css": ".ds-btn-quiet { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid var(--line, #1E2B3A); border-radius:8px; padding:8px 14px; background:var(--raised, #131E2C); color:var(--chalk, #E9EFF5); font:600 12px/18px 'IBM Plex Sans', sans-serif; cursor:pointer; transition:border-color 150ms ease, background-color 150ms ease; } .ds-btn-quiet:hover { border-color:#2C3B4E; background:#182535; } .ds-btn-quiet:focus-visible { outline:2px solid #6E8CFF; outline-offset:2px; } .ds-btn-quiet:disabled { opacity:.45; cursor:not-allowed; }"
+    },
+    {
+      "name": "Data Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Compact status or count marker attached to a panel or row.",
+      "html": "<span class=\"ds-chip\">4 AGENTS</span>",
+      "css": ".ds-chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line, #1E2B3A); border-radius:6px; padding:2px 8px; background:var(--canvas, #070B12); color:var(--muted, #8FA1B5); font:600 11px/16.5px 'IBM Plex Sans', sans-serif; }"
+    },
+    {
+      "name": "Instrument Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Top-level data container; inset content uses dividers, not nested cards.",
+      "html": "<section class=\"ds-panel\"><h2 class=\"ds-panel-title\">Latest consensus</h2><p class=\"ds-panel-body\">Awaiting a completed forecast.</p></section>",
+      "css": ".ds-panel { border:1px solid var(--line, #1E2B3A); border-radius:14px; padding:20px; background:var(--panel, #0E1622); color:var(--chalk, #E9EFF5); box-shadow:0 1px 2px rgba(0,0,0,.35), 0 12px 32px -18px rgba(0,0,0,.8); } .ds-panel-title { margin:0; font:600 14px/20px 'IBM Plex Sans', sans-serif; } .ds-panel-body { margin:8px 0 0; color:var(--muted, #8FA1B5); font:400 12px/18px 'IBM Plex Sans', sans-serif; }"
+    },
+    {
+      "name": "Instrument Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Numeric or identifier field with tabular mono values.",
+      "html": "<label class=\"ds-input-label\">NAV (ALGO)<input class=\"ds-input\" type=\"text\" value=\"1000\" /></label>",
+      "css": ".ds-input-label { display:block; color:var(--muted, #8FA1B5); font:600 11px/16.5px 'IBM Plex Sans', sans-serif; letter-spacing:.14em; text-transform:uppercase; } .ds-input { display:block; width:100%; margin-top:8px; border:1px solid var(--line, #1E2B3A); border-radius:8px; padding:8px 12px; background:var(--canvas, #070B12); color:var(--chalk, #E9EFF5); font:400 12px/16px 'IBM Plex Mono', monospace; font-variant-numeric:tabular-nums; } .ds-input:hover { border-color:#2C3B4E; } .ds-input:focus-visible { outline:2px solid #6E8CFF; outline-offset:2px; border-color:#6E8CFF; } .ds-input::placeholder { color:#8FA1B5; }"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "description": "Rail navigation control with a consistent line icon and active state.",
+      "html": "<button class=\"ds-nav-item\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 17l6-6 4 4 8-8\"/><path d=\"M15 7h6v6\"/></svg><span>Overview</span></button>",
+      "css": ".ds-nav-item { display:flex; align-items:center; gap:12px; width:100%; border:0; border-radius:8px; padding:10px 12px; background:transparent; color:var(--muted, #8FA1B5); font:600 12px/18px 'IBM Plex Sans', sans-serif; text-align:left; cursor:pointer; transition:background-color 150ms ease, color 150ms ease; } .ds-nav-item:hover { background:#131E2C; color:#E9EFF5; } .ds-nav-item[aria-current=\"page\"] { background:rgba(110,140,255,.12); color:#6E8CFF; } .ds-nav-item:focus-visible { outline:2px solid #6E8CFF; outline-offset:2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Night ephemeris",
+    "overview": "AlgoStakes reads like an observation console rather than a consumer finance app. A deep navy field, hairline coordinate rules, tabular numerals, and plotted gridlines make the interface recognizable even with copy removed. The system is information-dense but never decorative: every tint, border, and numeral has a job in helping a trader decide whether a forecast can be trusted.\n\nThe palette is deliberately narrow. Indigo is the only action voice, emerald and red are reserved for signed movement, and amber is an annotation marker. Everything else is a navy-tinted neutral. Depth is quiet and ambient; hierarchy comes from spacing, weight, rule weight, and the size of numerals. Motion is present only where a state changes — progress, loading, focus, and disclosure — and never as a section-by-section entrance.",
+    "keyCharacteristics": [
+      "Deep navy ground with hairline borders and restrained ambient shadow.",
+      "Tabular IBM Plex Mono numerals for every measurement and identifier.",
+      "IBM Plex Sans for copy, with a compact 11px uppercase label voice.",
+      "Dense but readable panels; no nested cards or equal-size icon tiles.",
+      "Semantic colour is scarce and non-overlapping.",
+      "Mobile uses a bottom navigation rail; desktop uses a fixed left rail."
+    ],
+    "rules": [
+      { "name": "The One Voice Rule", "body": "Indigo is the only action colour. Emerald and red never decorate; amber never signals an action.", "section": "colors" },
+      { "name": "The Hairline Rule", "body": "Structure is drawn with 1px borders. A thicker rule means emphasis, not decoration.", "section": "colors" },
+      { "name": "The Ledger Rule", "body": "Every number that can be compared uses `font-variant-numeric: tabular-nums` and the mono face.", "section": "typography" },
+      { "name": "The Eleven-Pixel Floor Rule", "body": "Functional text never drops below 11px. Dense does not mean illegible.", "section": "typography" },
+      { "name": "The Flat-By-Default Rule", "body": "Raise a surface only when it is a top-level panel or a protected overlay. Inset content stays flat.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep the accent below roughly 10% of any screen; its rarity is what makes the action obvious.",
+      "Do use IBM Plex Mono and tabular numerals for every measurable value.",
+      "Do separate dense groups with hairline rules and reserve larger gaps for semantic breaks.",
+      "Do keep loading, empty, error, and wallet-disconnected states explicit and factual."
+    ],
+    "donts": [
+      "Don't stack cards inside cards; use tint and hairline dividers for inset structure.",
+      "Don't use emerald, red, or amber as general decoration.",
+      "Don't add kickers above headings, one-sided colour bars, gradient text, or hard offset shadows.",
+      "Don't invent portfolio, transaction, or performance data that the backend does not supply.",
+      "Don't let functional text fall below 11px."
+    ]
+  }
+}

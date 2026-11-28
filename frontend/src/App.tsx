@@ -1,14 +1,13 @@
 import { useState, useEffect, useRef } from 'react'
 import {
-  TrendingUp,
-  Cpu,
-  ShieldCheck,
-  AlertTriangle,
-  RefreshCw,
-  Layers,
   ChevronDown,
+  RefreshCw,
   Sparkles,
-  AlertCircle
+  AlertCircle,
+  Calculator,
+  Coins,
+  Activity,
+  type LucideIcon,
 } from 'lucide-react'
 import { marketApi, forecastApi } from './api/endpoints'
 import { Asset, MarketDataSeries } from './types/market'
@@ -18,10 +17,26 @@ import { ConsensusCard } from './components/dashboard/ConsensusCard'
 import { AdversarialAlert } from './components/dashboard/AdversarialAlert'
 import { AgentGrid } from './components/dashboard/AgentGrid'
 import { ForecastHistory } from './components/dashboard/ForecastHistory'
+import { MarketWatchlist } from './components/dashboard/MarketWatchlist'
+import { Sidebar, type SectionId } from './components/layout/Sidebar'
 import { VerificationModal } from './components/verification/VerificationModal'
 import { PeraWalletButton } from './components/wallet/PeraWalletButton'
 import { StakingPanel } from './components/staking/StakingPanel'
 import { VaultPanel } from './components/vault/VaultPanel'
+
+function SectionTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; title: string; subtitle: string }) {
+  return (
+    <div className="mb-4 flex items-start gap-3">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-brand-raised text-brand-accent">
+        <Icon className="h-4 w-4" strokeWidth={1.8} />
+      </div>
+      <div>
+        <h2 className="text-sm font-semibold text-brand-chalk">{title}</h2>
+        <p className="mt-1 text-xs text-brand-muted">{subtitle}</p>
+      </div>
+    </div>
+  )
+}
 
 export default function App() {
   const [assets, setAssets] = useState<Asset[]>([])
@@ -41,6 +56,9 @@ export default function App() {
 
   // History state
   const [history, setHistory] = useState<Forecast[]>([])
+
+  // Presentation-only navigation state. No routes are changed or added.
+  const [activeSection, setActiveSection] = useState<SectionId>('overview')
 
   // Guards against stale responses when the selected asset changes mid-flight.
   const requestGeneration = useRef(0)
@@ -182,244 +200,201 @@ export default function App() {
     (a) => a.agent_role === 'ADVERSARIAL_CONTRARIAN'
   )
 
+  const handleNavigate = (id: SectionId) => {
+    setActiveSection(id)
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-gray-100 flex flex-col font-sans">
-      {/* Navigation Header */}
-      <header className="border-b border-gray-800/80 bg-[#111827]/90 backdrop-blur sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/25">
-              <TrendingUp className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <span className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-                AlgoStakes
-                <span className="text-xs px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 font-mono">
-                  v2.0-Algorand
-                </span>
-              </span>
-              <p className="text-xs text-gray-400 hidden sm:block">
-                Multi-Agent Market Intelligence & Cryptographic Proof
-              </p>
-            </div>
-          </div>
+    <div className="min-h-screen bg-brand-canvas text-brand-chalk">
+      <Sidebar active={activeSection} onNavigate={handleNavigate} />
 
-          <div className="flex items-center space-x-3">
-            {/* Asset Selector Dropdown */}
-            <div className="relative">
-              <select
-                value={selectedAssetId}
-                onChange={(e) => setSelectedAssetId(e.target.value)}
-                className="appearance-none bg-gray-900 border border-gray-700 hover:border-gray-600 text-white text-xs font-semibold rounded-xl pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-sm"
-              >
-                {assets.map((asset) => (
-                  <option key={asset.id} value={asset.id}>
-                    {asset.name} ({asset.symbol})
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="w-4 h-4 text-gray-400 absolute right-2.5 top-2.5 pointer-events-none" />
+      <div className="flex min-w-0 flex-col lg:pl-[216px]">
+        <header className="sticky top-0 z-30 border-b border-brand-line bg-[#090E17]/90 backdrop-blur">
+          <div className="mx-auto flex h-16 w-full max-w-[1600px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+            <div className="num min-w-0 truncate text-[13px] font-semibold text-brand-chalk">
+              {selectedAsset?.symbol ?? 'SELECTING ASSET'}
+              <span className="ml-2 font-normal text-brand-muted">/ 24H outlook</span>
             </div>
 
-            {/* Testnet Badge */}
-            <div className="hidden sm:flex items-center space-x-2 text-xs bg-gray-900 border border-gray-800 px-3 py-1.5 rounded-xl">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span className="text-gray-300 font-mono">Algorand Testnet</span>
-            </div>
-            <PeraWalletButton />
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* KPI Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="bg-[#111827] border border-gray-800 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-gray-400 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Active Asset</span>
-              <Layers className="w-4 h-4 text-blue-400" />
-            </div>
-            <div className="text-2xl font-black text-white">
-              {selectedAsset?.name || 'Loading...'}
-            </div>
-            <div className="text-xs text-gray-500 mt-1 font-mono">
-              ${selectedAsset?.current_price?.toLocaleString() || '---'}
-            </div>
-          </div>
-
-          <div className="bg-[#111827] border border-gray-800 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-gray-400 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Quantitative Model</span>
-              <Cpu className="w-4 h-4 text-indigo-400" />
-            </div>
-            <div className="text-2xl font-black text-white">Calibrated RF</div>
-            <div className="text-xs text-gray-500 mt-1">Expanding-Window Walk-Forward</div>
-          </div>
-
-          <div className="bg-[#111827] border border-gray-800 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-gray-400 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">Adversarial Guard</span>
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="text-2xl font-black text-white">Devil's Advocate</div>
-            <div className="text-xs text-gray-500 mt-1">Bull/Bear Trap Protection</div>
-          </div>
-
-          <div className="bg-[#111827] border border-gray-800 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between text-gray-400 mb-2">
-              <span className="text-xs font-semibold uppercase tracking-wider">On-Chain Audit</span>
-              <ShieldCheck className="w-4 h-4 text-purple-400" />
-            </div>
-            <div className="text-2xl font-black text-white">SHA-256 Note</div>
-            <div className="text-xs text-gray-500 mt-1">Algorand 0.001 ALGO Fee</div>
-          </div>
-        </div>
-
-        <StakingPanel />
-
-        <VaultPanel
-          assetId={selectedAssetId}
-          assetSymbol={selectedAsset?.symbol}
-        />
-
-        {/* Action Bar / Forecast Generator Callout */}
-        <div className="bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-purple-950/40 border border-blue-900/40 rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl">
-          <div>
-            <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-md bg-blue-500/10 text-blue-400 text-xs font-semibold mb-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Multi-Agent Consensus Pipeline</span>
-            </div>
-            <h3 className="text-xl font-bold text-white">
-              Generate 24-Hour Calibrated Forecast for {selectedAsset?.name || 'Selected Asset'}
-            </h3>
-            <p className="text-sm text-gray-400 mt-1 max-w-xl">
-              Fires the walk-forward ML classifier, queries the 4 Google GenAI specialist agents, computes the calibrated consensus with adversarial risk penalty, and commits the SHA-256 hash to Algorand Testnet.
-            </p>
-          </div>
-
-          <button
-            id="generate-forecast-btn"
-            onClick={handleGenerateForecast}
-            disabled={generating}
-            className={`w-full sm:w-auto px-6 py-3.5 rounded-xl font-semibold text-sm transition shadow-lg flex items-center justify-center space-x-2 ${
-              generating
-                ? 'bg-blue-600/50 text-gray-300 cursor-not-allowed'
-                : 'bg-blue-600 hover:bg-blue-500 text-white shadow-blue-500/25 cursor-pointer'
-            }`}
-          >
-            {generating ? (
-              <>
-                <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Running Pipeline...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4" />
-                <span>Run Forecast Pipeline</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* Active Job Progress Feedback Panel */}
-        {generating && activeJob && (
-          <div className="bg-gray-900/90 border border-blue-900/50 rounded-2xl p-6 shadow-xl space-y-3 animate-pulse">
-            <div className="flex items-center justify-between text-xs text-gray-400">
-              <span className="font-semibold text-blue-400 uppercase tracking-wider flex items-center gap-2">
-                <RefreshCw className="w-4 h-4 animate-spin" /> {activeJob.current_step}
-              </span>
-              <span className="font-mono text-white font-bold">{activeJob.progress_pct}%</span>
-            </div>
-            <div className="w-full bg-gray-800 h-2.5 rounded-full overflow-hidden">
-              <div
-                style={{ width: `${activeJob.progress_pct}%` }}
-                className="bg-gradient-to-r from-blue-500 to-indigo-500 h-full transition-all duration-300 rounded-full"
-              />
-            </div>
-          </div>
-        )}
-
-        {/* Pipeline Error Alert */}
-        {pipelineError && (
-          <div className="p-4 bg-red-950/30 border border-red-900/60 rounded-xl flex items-center space-x-3 text-red-300 text-xs">
-            <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
-            <span>{pipelineError}</span>
-          </div>
-        )}
-
-        {/* Forecast Consensus View */}
-        {currentForecast && (
-          <div className="space-y-6">
-            <ConsensusCard
-              forecast={currentForecast}
-              onOpenVerification={() => setVerifyForecastId(currentForecast.forecast_id)}
-            />
-
-            {/* Adversarial Devil's Advocate Alert */}
-            <AdversarialAlert
-              contrarianAgent={contrarianAgent}
-              riskFactor={currentForecast.contrarian_risk_factor}
-            />
-
-            {/* Specialist Agents Grid */}
-            <AgentGrid analyses={currentForecast.agent_deliberations} />
-          </div>
-        )}
-
-        {/* Interactive Price Chart with Technical Indicators */}
-        <div>
-          {loadingMarket ? (
-            <div className="h-96 bg-[#111827] border border-gray-800 rounded-2xl flex flex-col items-center justify-center space-y-3">
-              <RefreshCw className="w-8 h-8 text-blue-500 animate-spin" />
-              <p className="text-sm text-gray-400">Loading verified market data & indicators...</p>
-            </div>
-          ) : marketError ? (
-            <div className="p-8 bg-red-950/20 border border-red-900/50 rounded-2xl text-center space-y-4">
-              <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center mx-auto text-red-400">
-                <AlertTriangle className="w-6 h-6" />
+            <div className="ml-auto flex items-center gap-2">
+              <div className="relative">
+                <select
+                  aria-label="Select asset"
+                  value={selectedAssetId}
+                  onChange={(e) => setSelectedAssetId(e.target.value)}
+                  className="num max-w-[150px] appearance-none rounded-lg border border-brand-line bg-brand-raised py-2 pl-3 pr-8 text-xs font-semibold text-brand-chalk transition-colors duration-150 hover:border-brand-lineStrong focus:border-brand-accent focus:outline-none sm:max-w-none"
+                >
+                  {assets.length === 0 && <option value={selectedAssetId}>Loading assets…</option>}
+                  {assets.map((asset) => (
+                    <option key={asset.id} value={asset.id}>
+                      {asset.symbol} · {asset.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-brand-muted" />
               </div>
-              <h3 className="text-lg font-bold text-white">Market Data Unavailable</h3>
-              <p className="text-sm text-gray-400 max-w-md mx-auto">{marketError}</p>
-              <button
-                onClick={loadAssetData}
-                className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-white text-xs font-medium rounded-xl transition"
-              >
-                Retry Query
-              </button>
+
+              <div className="hidden items-center gap-2 rounded-lg border border-brand-line bg-brand-raised px-2.5 py-2 text-[11px] sm:flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-brand-positive" aria-hidden="true" />
+                <span className="num text-brand-muted">TESTNET</span>
+              </div>
+              <PeraWalletButton />
             </div>
-          ) : marketData ? (
-            <PriceChart
-              bars={marketData.bars}
-              symbol={marketData.symbol}
-              currentPrice={marketData.current_price}
-              change24h={marketData.change_24h_pct}
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-9 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
+          <section id="overview" className="scroll-mt-24">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-[22px] font-semibold tracking-tight text-brand-chalk">Market intelligence</h1>
+                <p className="mt-1 text-xs text-brand-muted">Verified market structure, calibrated consensus, and on-chain proof.</p>
+              </div>
+              <div className="num flex items-center gap-2 text-[11px] uppercase tracking-[0.14em] text-brand-muted">
+                <Activity className="h-3.5 w-3.5 text-brand-accent" />
+                {selectedAsset?.symbol ?? '—'} · {marketData?.bars_count ?? 0} verified bars
+              </div>
+            </div>
+
+            <div className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+              <div className="min-w-0 space-y-5">
+                {loadingMarket ? (
+                  <div className="panel flex h-[420px] flex-col items-center justify-center gap-3">
+                    <RefreshCw className="h-6 w-6 animate-spin text-brand-accent" />
+                    <p className="text-xs text-brand-muted">Loading verified market data &amp; indicators…</p>
+                  </div>
+                ) : marketError ? (
+                  <div className="panel flex flex-col items-center gap-5 px-6 py-16 text-center">
+                    <div className="flex max-w-lg items-start gap-3 text-left">
+                      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand-negative" />
+                      <div>
+                        <h2 className="text-sm font-semibold text-brand-chalk">Market data unavailable</h2>
+                        <p className="mt-1 text-xs leading-relaxed text-brand-muted">{marketError}</p>
+                      </div>
+                    </div>
+                    <button type="button" onClick={loadAssetData} className="btn-quiet">
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Retry query
+                    </button>
+                  </div>
+                ) : marketData ? (
+                  <PriceChart
+                    bars={marketData.bars}
+                    symbol={marketData.symbol}
+                    currentPrice={marketData.current_price}
+                    change24h={marketData.change_24h_pct}
+                    onRunForecast={handleGenerateForecast}
+                    generating={generating}
+                  />
+                ) : null}
+
+                {generating && activeJob && (
+                  <div className="panel px-5 py-4">
+                    <div className="flex items-center justify-between gap-3 text-[11px]">
+                      <span className="flex items-center gap-2 font-semibold text-brand-accent">
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        {activeJob.current_step}
+                      </span>
+                      <span className="num font-semibold text-brand-chalk">{activeJob.progress_pct}%</span>
+                    </div>
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-canvas">
+                      <div
+                        className="h-full rounded-full bg-brand-accent transition-all duration-300"
+                        style={{ width: `${activeJob.progress_pct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {pipelineError && (
+                  <div className="flex items-center gap-3 rounded-panel border border-brand-negative/25 bg-brand-negative/[0.06] px-4 py-3 text-xs text-brand-negative">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    <span>{pipelineError}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 space-y-5">
+                {currentForecast ? (
+                  <ConsensusCard
+                    forecast={currentForecast}
+                    onOpenVerification={() => setVerifyForecastId(currentForecast.forecast_id)}
+                  />
+                ) : (
+                  <section className="panel p-5">
+                    <h2 className="text-sm font-semibold text-brand-chalk">Latest consensus</h2>
+                    <div className="mt-4 flex flex-col items-center gap-2 text-center">
+                      <Sparkles className="h-5 w-5 text-brand-muted" strokeWidth={1.6} />
+                      <p className="text-xs text-brand-chalk">No forecast recorded for this asset.</p>
+                      <p className="max-w-[260px] text-xs leading-relaxed text-brand-muted">
+                        Run the pipeline to generate a calibrated 24-hour consensus with an on-chain commitment.
+                      </p>
+                    </div>
+                  </section>
+                )}
+                <MarketWatchlist assets={assets} selectedAssetId={selectedAssetId} onSelect={setSelectedAssetId} />
+              </div>
+            </div>
+          </section>
+
+          <section id="forecast" className="scroll-mt-24">
+            <SectionTitle
+              icon={Sparkles}
+              title="Forecast reasoning"
+              subtitle="Adversarial critique and the four specialist perspectives behind the consensus"
             />
-          ) : null}
-        </div>
+            {currentForecast ? (
+              <div className="space-y-5">
+                <AdversarialAlert contrarianAgent={contrarianAgent} riskFactor={currentForecast.contrarian_risk_factor} />
+                <AgentGrid analyses={currentForecast.agent_deliberations} />
+              </div>
+            ) : (
+              <div className="panel flex flex-col items-center gap-2 px-5 py-12 text-center">
+                <Sparkles className="h-5 w-5 text-brand-muted" strokeWidth={1.6} />
+                <p className="text-xs text-brand-chalk">No specialist analyses to display yet.</p>
+                <p className="max-w-sm text-xs text-brand-muted">Agent reasoning appears here after a completed forecast job.</p>
+              </div>
+            )}
+          </section>
 
-        {/* Forecast History Table */}
-        <ForecastHistory
-          history={history}
-          onSelectForecast={(fc) => {
-            setCurrentForecast(fc)
-            window.scrollTo({ top: 400, behavior: 'smooth' })
-          }}
-        />
-      </main>
+          <section id="vault" className="scroll-mt-24">
+            <SectionTitle
+              icon={Calculator}
+              title="Delta-neutral vault"
+              subtitle="Protocol math and risk allocation from the live vault preview"
+            />
+            <VaultPanel assetId={selectedAssetId} assetSymbol={selectedAsset?.symbol} />
+          </section>
 
-      {/* Verification Modal */}
+          <section id="staking" className="scroll-mt-24">
+            <SectionTitle
+              icon={Coins}
+              title="Portfolio & staking"
+              subtitle="Wallet-connected positions, rewards, and transaction history"
+            />
+            <StakingPanel />
+          </section>
+
+          <div className="scroll-mt-24">
+            <ForecastHistory
+              history={history}
+              onSelectForecast={(forecast) => {
+                setCurrentForecast(forecast)
+                document.getElementById('forecast')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }}
+            />
+          </div>
+        </main>
+
+        <footer className="border-t border-brand-line py-6 text-center text-[11px] text-brand-muted">
+          AlgoStakes © 2026 · Multi-agent consensus with cryptographic proof on Algorand Testnet
+        </footer>
+      </div>
+
       {verifyForecastId && (
-        <VerificationModal
-          forecastId={verifyForecastId}
-          onClose={() => setVerifyForecastId(null)}
-        />
+        <VerificationModal forecastId={verifyForecastId} onClose={() => setVerifyForecastId(null)} />
       )}
-
-      {/* Footer */}
-      <footer className="border-t border-gray-800/80 py-6 text-center text-xs text-gray-500">
-        AlgoStakes © 2026 — Multi-Agent Consensus with Cryptographic Proof on Algorand Testnet
-      </footer>
     </div>
   )
 }
