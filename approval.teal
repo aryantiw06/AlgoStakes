@@ -1,0 +1,452 @@
+#pragma version 8
+txn ApplicationID
+int 0
+==
+bnz main_l14
+txn OnCompletion
+int OptIn
+==
+bnz main_l13
+txn OnCompletion
+int CloseOut
+==
+bnz main_l12
+txna ApplicationArgs 0
+byte "stake"
+==
+bnz main_l11
+txna ApplicationArgs 0
+byte "fund_pool"
+==
+bnz main_l10
+txna ApplicationArgs 0
+byte "claim"
+==
+bnz main_l9
+txna ApplicationArgs 0
+byte "withdraw"
+==
+bnz main_l8
+err
+main_l8:
+txn Sender
+byte "user_stake"
+app_local_get
+int 0
+>
+assert
+global LatestTimestamp
+txn Sender
+byte "start_time"
+app_local_get
+txn Sender
+byte "lock_dur"
+app_local_get
++
+>=
+assert
+itxn_begin
+int pay
+itxn_field TypeEnum
+txn Sender
+itxn_field Receiver
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
++
+itxn_field Amount
+int 0
+itxn_field Fee
+itxn_submit
+txn Sender
+byte "user_stake"
+int 0
+app_local_put
+txn Sender
+byte "start_time"
+int 0
+app_local_put
+txn Sender
+byte "lock_dur"
+int 0
+app_local_put
+txn Sender
+byte "plan_id"
+int 0
+app_local_put
+txn Sender
+byte "last_claim"
+int 0
+app_local_put
+txn Sender
+byte "total_claimed"
+txn Sender
+byte "total_claimed"
+app_local_get
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
++
+app_local_put
+byte "total_staked"
+byte "total_staked"
+app_global_get
+txn Sender
+byte "user_stake"
+app_local_get
+-
+app_global_put
+byte "total_rewards_paid"
+byte "total_rewards_paid"
+app_global_get
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
++
+app_global_put
+int 1
+return
+main_l9:
+txn Sender
+byte "user_stake"
+app_local_get
+int 0
+>
+assert
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
+int 0
+>
+assert
+itxn_begin
+int pay
+itxn_field TypeEnum
+txn Sender
+itxn_field Receiver
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
+itxn_field Amount
+int 0
+itxn_field Fee
+itxn_submit
+txn Sender
+byte "last_claim"
+global LatestTimestamp
+app_local_put
+txn Sender
+byte "total_claimed"
+txn Sender
+byte "total_claimed"
+app_local_get
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
++
+app_local_put
+byte "total_rewards_paid"
+byte "total_rewards_paid"
+app_global_get
+txn Sender
+byte "user_stake"
+app_local_get
+txn Sender
+byte "plan_id"
+app_local_get
+global LatestTimestamp
+txn Sender
+byte "last_claim"
+app_local_get
+-
+callsub calculateaccruedreward_2
++
+app_global_put
+int 1
+return
+main_l10:
+global GroupSize
+int 2
+==
+assert
+gtxn 0 TypeEnum
+int pay
+==
+assert
+gtxn 0 Receiver
+global CurrentApplicationAddress
+==
+assert
+int 1
+return
+main_l11:
+byte "is_paused"
+app_global_get
+int 0
+==
+assert
+global GroupSize
+int 2
+==
+assert
+gtxn 0 TypeEnum
+int pay
+==
+assert
+gtxn 0 Receiver
+global CurrentApplicationAddress
+==
+assert
+gtxn 0 Sender
+txn Sender
+==
+assert
+gtxn 0 Amount
+int 1000000
+>=
+assert
+txn Sender
+byte "user_stake"
+app_local_get
+int 0
+==
+assert
+txn Sender
+byte "user_stake"
+gtxn 0 Amount
+app_local_put
+txn Sender
+byte "start_time"
+global LatestTimestamp
+app_local_put
+txn Sender
+byte "lock_dur"
+txna ApplicationArgs 1
+btoi
+callsub getplanlockseconds_1
+app_local_put
+txn Sender
+byte "plan_id"
+txna ApplicationArgs 1
+btoi
+app_local_put
+txn Sender
+byte "last_claim"
+global LatestTimestamp
+app_local_put
+byte "total_staked"
+byte "total_staked"
+app_global_get
+gtxn 0 Amount
++
+app_global_put
+byte "stake_count"
+byte "stake_count"
+app_global_get
+int 1
++
+app_global_put
+int 1
+return
+main_l12:
+txn Sender
+byte "user_stake"
+app_local_get
+int 0
+==
+assert
+int 1
+return
+main_l13:
+txn Sender
+byte "user_stake"
+int 0
+app_local_put
+txn Sender
+byte "start_time"
+int 0
+app_local_put
+txn Sender
+byte "lock_dur"
+int 0
+app_local_put
+txn Sender
+byte "plan_id"
+int 0
+app_local_put
+txn Sender
+byte "last_claim"
+int 0
+app_local_put
+txn Sender
+byte "total_claimed"
+int 0
+app_local_put
+int 1
+return
+main_l14:
+byte "admin"
+txn Sender
+app_global_put
+byte "total_staked"
+int 0
+app_global_put
+byte "total_rewards_paid"
+int 0
+app_global_put
+byte "stake_count"
+int 0
+app_global_put
+byte "is_paused"
+int 0
+app_global_put
+int 1
+return
+
+// get_plan_apy_bps
+getplanapybps_0:
+proto 1 1
+frame_dig -1
+int 1
+==
+bnz getplanapybps_0_l8
+frame_dig -1
+int 2
+==
+bnz getplanapybps_0_l7
+frame_dig -1
+int 3
+==
+bnz getplanapybps_0_l6
+int 1
+bnz getplanapybps_0_l5
+err
+getplanapybps_0_l5:
+int 800
+b getplanapybps_0_l9
+getplanapybps_0_l6:
+int 2200
+b getplanapybps_0_l9
+getplanapybps_0_l7:
+int 1400
+b getplanapybps_0_l9
+getplanapybps_0_l8:
+int 800
+getplanapybps_0_l9:
+retsub
+
+// get_plan_lock_seconds
+getplanlockseconds_1:
+proto 1 1
+frame_dig -1
+int 1
+==
+bnz getplanlockseconds_1_l8
+frame_dig -1
+int 2
+==
+bnz getplanlockseconds_1_l7
+frame_dig -1
+int 3
+==
+bnz getplanlockseconds_1_l6
+int 1
+bnz getplanlockseconds_1_l5
+err
+getplanlockseconds_1_l5:
+int 300
+b getplanlockseconds_1_l9
+getplanlockseconds_1_l6:
+int 1800
+b getplanlockseconds_1_l9
+getplanlockseconds_1_l7:
+int 600
+b getplanlockseconds_1_l9
+getplanlockseconds_1_l8:
+int 300
+getplanlockseconds_1_l9:
+retsub
+
+// calculate_accrued_reward
+calculateaccruedreward_2:
+proto 3 1
+frame_dig -3
+frame_dig -2
+callsub getplanapybps_0
+mulw
+frame_dig -1
+uncover 2
+dig 1
+*
+cover 2
+mulw
+cover 2
++
+swap
+int 10000
+int 31536000
+mulw
+divmodw
+pop
+pop
+swap
+!
+assert
+retsub

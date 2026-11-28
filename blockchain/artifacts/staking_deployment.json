@@ -1,0 +1,10 @@
+{
+  "network": "algorand-testnet",
+  "app_id": 777508563,
+  "app_address": "EHXHWMJKJGR75OZFM5HMBMMWLY2OYKW3CKBUZB36PDOZ2L6TFJHQ5V74KQ",
+  "creator": "RXEEXFNLWRPBGWEVMJFK6V2OTXAJ25S562FLV5JJUGFFN4ZCAODDT6PWDQ",
+  "creation_txid": "C7Z6MOI6DUI6W4YI5ZXOP7JA7LGDQOYYLAKVFZVDBP6N5NDS3U7Q",
+  "funding_txid": "LAGUT4SQFJYYPCUO4P5JJQGET3QLBFU3CYL5MZLLUFIHMK3X2CNA",
+  "explorer_url": "https://testnet.explorer.perawallet.app/application/777508563",
+  "creation_txn_explorer": "https://testnet.explorer.perawallet.app/tx/C7Z6MOI6DUI6W4YI5ZXOP7JA7LGDQOYYLAKVFZVDBP6N5NDS3U7Q"
+}
