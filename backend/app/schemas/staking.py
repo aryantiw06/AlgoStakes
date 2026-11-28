@@ -1,8 +1,9 @@
 """Pydantic schemas for staking API request/response contracts."""
 from __future__ import annotations
-from datetime import datetime
 from typing import Optional, List
 from pydantic import BaseModel, Field, field_validator
+from algosdk import encoding
+from backend.app.core.timeutil import UtcDateTime
 
 
 # ---------------------------------------------------------------------------
@@ -74,8 +75,15 @@ class RecordStakeRequest(BaseModel):
     @field_validator("wallet_address")
     @classmethod
     def validate_algorand_address(cls, v: str) -> str:
-        if len(v) != 58:
-            raise ValueError("Algorand address must be exactly 58 characters")
+        if not encoding.is_valid_address(v):
+            raise ValueError("Invalid Algorand address checksum")
+        return v
+
+    @field_validator("stake_txid", "optin_txid")
+    @classmethod
+    def validate_transaction_ids(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and (len(v) != 52 or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" for c in v)):
+            raise ValueError("Invalid Algorand transaction ID")
         return v
 
 
@@ -83,7 +91,22 @@ class RecordClaimRequest(BaseModel):
     wallet_address: str = Field(..., min_length=58, max_length=58)
     stake_id: str
     claim_txid: str = Field(..., min_length=52)
-    claimed_amount_microalgos: int = Field(..., gt=0)
+    # Kept for API compatibility; the service ignores it and reads the payout from Indexer.
+    claimed_amount_microalgos: Optional[int] = Field(default=None, gt=0)
+
+    @field_validator("wallet_address")
+    @classmethod
+    def validate_algorand_address(cls, v: str) -> str:
+        if not encoding.is_valid_address(v):
+            raise ValueError("Invalid Algorand address checksum")
+        return v
+
+    @field_validator("claim_txid")
+    @classmethod
+    def validate_transaction_id(cls, v: str) -> str:
+        if len(v) != 52 or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" for c in v):
+            raise ValueError("Invalid Algorand transaction ID")
+        return v
 
 
 class RecordWithdrawRequest(BaseModel):
@@ -91,10 +114,42 @@ class RecordWithdrawRequest(BaseModel):
     stake_id: str
     withdrawal_txid: str = Field(..., min_length=52)
 
+    @field_validator("wallet_address")
+    @classmethod
+    def validate_algorand_address(cls, v: str) -> str:
+        if not encoding.is_valid_address(v):
+            raise ValueError("Invalid Algorand address checksum")
+        return v
+
+    @field_validator("withdrawal_txid")
+    @classmethod
+    def validate_transaction_id(cls, v: str) -> str:
+        if len(v) != 52 or any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567" for c in v):
+            raise ValueError("Invalid Algorand transaction ID")
+        return v
+
+
+class StakingTransactionRecord(BaseModel):
+    txid: str
+    tx_type: str
+    wallet_address: str
+    amount_microalgos: Optional[int]
+    confirmed_round: Optional[int]
+    confirmation_status: str
+    processed_at: UtcDateTime
+
+    model_config = {"from_attributes": True}
 
 class WalletConnectRequest(BaseModel):
     wallet_address: str = Field(..., min_length=58, max_length=58)
     user_identifier: Optional[str] = None
+
+    @field_validator("wallet_address")
+    @classmethod
+    def validate_algorand_address(cls, v: str) -> str:
+        if not encoding.is_valid_address(v):
+            raise ValueError("Invalid Algorand address checksum")
+        return v
 
 
 # ---------------------------------------------------------------------------
@@ -112,16 +167,17 @@ class StakeRecord(BaseModel):
     apy_pct: float
     lock_duration_seconds: int
     stake_start_timestamp: int
-    lock_expires_at: datetime
+    lock_expires_at: UtcDateTime
     status: str
     stake_txid: Optional[str]
+    withdrawal_txid: Optional[str]
     total_claimed_microalgos: int
     total_claimed_algo: float
     # Estimated pending reward (deterministic — mirrors contract logic)
     estimated_pending_reward_microalgos: int
     estimated_pending_reward_algo: float
     is_withdrawable: bool
-    created_at: datetime
+    created_at: UtcDateTime
 
     model_config = {"from_attributes": True}
 
@@ -133,7 +189,7 @@ class ClaimRecord(BaseModel):
     claimed_amount_microalgos: int
     claimed_amount_algo: float
     claim_txid: str
-    claimed_at: datetime
+    claimed_at: UtcDateTime
     confirmed_round: Optional[int]
     status: str
 
@@ -153,6 +209,7 @@ class StakingPortfolioResponse(BaseModel):
     active_stakes: List[StakeRecord]
     completed_stakes: List[StakeRecord]
     claim_history: List[ClaimRecord]
+    transaction_history: List[StakingTransactionRecord]
 
 
 class RewardEstimateResponse(BaseModel):
@@ -172,7 +229,24 @@ class WalletConnectResponse(BaseModel):
     wallet_address: str
     network: str
     is_active: bool
-    connected_at: datetime
+    connected_at: UtcDateTime
+
+
+class StakingAssistantRequest(BaseModel):
+    wallet_address: str = Field(..., min_length=58, max_length=58)
+    question: str = Field(..., min_length=1, max_length=1000)
+
+    @field_validator("wallet_address")
+    @classmethod
+    def validate_algorand_address(cls, v: str) -> str:
+        if not encoding.is_valid_address(v):
+            raise ValueError("Invalid Algorand address checksum")
+        return v
+
+
+class StakingAssistantResponse(BaseModel):
+    answer: str
+    data_as_of: UtcDateTime
 
 
 class ContractInfoResponse(BaseModel):

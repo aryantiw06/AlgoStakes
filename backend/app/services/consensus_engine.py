@@ -106,7 +106,8 @@ class ConsensusEngine:
         # Expected Price Target
         # Base magnitude scales with horizon (e.g. 24h average crypto volatility ~ 2.5%)
         base_magnitude_pct = 2.5 * (horizon_hours / 24.0) ** 0.5
-        predicted_delta_pct = round(float(delta_sign * base_magnitude_pct * (max_prob - 0.33) * 2.0), 2)
+        expected_move_pct = round(float(base_magnitude_pct * max(0.0, max_prob - 0.33) * 2.0), 2)
+        predicted_delta_pct = round(float(delta_sign * expected_move_pct), 2)
         predicted_price = round(float(baseline_price * (1.0 + (predicted_delta_pct / 100.0))), 2)
 
         # Summary Thesis Synthesis
@@ -130,5 +131,6 @@ class ConsensusEngine:
             "contrarian_risk_factor": round(alpha, 3),
             "predicted_price": predicted_price,
             "predicted_delta_pct": predicted_delta_pct,
+            "expected_move_pct": expected_move_pct,
             "summary_thesis": summary,
         }

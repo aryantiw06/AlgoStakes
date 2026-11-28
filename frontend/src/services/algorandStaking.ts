@@ -20,17 +20,29 @@ async function getSuggestedParams() {
   return params
 }
 
-/** Check if a wallet has opted into the staking app */
-export async function hasOptedIn(walletAddress: string, appId: number): Promise<boolean> {
+/**
+ * Check opt-in status. Returns null when the node lookup fails so callers can
+ * distinguish "not opted in" from "unknown" instead of prompting a duplicate
+ * opt-in after a transient AlgoNode error.
+ */
+export async function fetchOptInStatus(
+  walletAddress: string,
+  appId: number
+): Promise<boolean | null> {
   try {
     const resp = await fetch(`${ALGOD_SERVER}/v2/accounts/${walletAddress}`)
-    if (!resp.ok) return false
+    if (!resp.ok) return null
     const data = await resp.json()
     const apps: any[] = data['apps-local-state'] || []
     return apps.some((a: any) => a.id === appId)
   } catch {
-    return false
+    return null
   }
+}
+
+/** Boolean convenience wrapper for callers that only need a yes/no answer. */
+export async function hasOptedIn(walletAddress: string, appId: number): Promise<boolean> {
+  return (await fetchOptInStatus(walletAddress, appId)) === true
 }
 
 /**
@@ -39,7 +51,7 @@ export async function hasOptedIn(walletAddress: string, appId: number): Promise<
  */
 export async function buildOptInTxn(walletAddress: string, appId: number): Promise<algosdk.Transaction> {
   const params = await getSuggestedParams()
-  return algosdk.makeApplicationOptInTxn(walletAddress, params, appId)
+  return algosdk.makeApplicationOptInTxnFromObject({ sender: walletAddress, appIndex: appId, suggestedParams: params })
 }
 
 /**
@@ -57,26 +69,18 @@ export async function buildStakeTxns(
 ): Promise<algosdk.Transaction[]> {
   const params = await getSuggestedParams()
 
-  const paymentTxn = algosdk.makePaymentTxnWithSuggestedParams(
-    walletAddress,
-    appAddress,
-    stakeAmountMicroAlgos,
-    undefined,
-    undefined,
-    params
-  )
+  const paymentTxn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+    sender: walletAddress, receiver: appAddress, amount: BigInt(stakeAmountMicroAlgos), suggestedParams: params,
+  })
 
   const appArgs = [
     new TextEncoder().encode('stake'),
     algosdk.encodeUint64(planId),
   ]
 
-  const appCallTxn = algosdk.makeApplicationNoOpTxn(
-    walletAddress,
-    params,
-    appId,
-    appArgs
-  )
+  const appCallTxn = algosdk.makeApplicationNoOpTxnFromObject({
+    sender: walletAddress, suggestedParams: params, appIndex: appId, appArgs,
+  })
 
   // Assign group ID
   algosdk.assignGroupID([paymentTxn, appCallTxn])
@@ -93,11 +97,11 @@ export async function buildClaimTxn(
 ): Promise<algosdk.Transaction> {
   const params = await getSuggestedParams()
   // Extra fee to cover inner txn (0.001 ALGO each = 2000 microAlgos total)
-  params.fee = 2000
+  params.fee = 2000n
   params.flatFee = true
 
   const appArgs = [new TextEncoder().encode('claim')]
-  return algosdk.makeApplicationNoOpTxn(walletAddress, params, appId, appArgs)
+  return algosdk.makeApplicationNoOpTxnFromObject({ sender: walletAddress, suggestedParams: params, appIndex: appId, appArgs })
 }
 
 /**
@@ -109,21 +113,29 @@ export async function buildWithdrawTxn(
   appId: number
 ): Promise<algosdk.Transaction> {
   const params = await getSuggestedParams()
-  params.fee = 2000
+  params.fee = 2000n
   params.flatFee = true
 
   const appArgs = [new TextEncoder().encode('withdraw')]
-  return algosdk.makeApplicationNoOpTxn(walletAddress, params, appId, appArgs)
+  return algosdk.makeApplicationNoOpTxnFromObject({ sender: walletAddress, suggestedParams: params, appIndex: appId, appArgs })
 }
 
 /**
  * Submit signed transactions to Algorand TestNet via AlgoNode.
- * Returns the transaction ID of the last transaction in the group.
+ *
+ * IMPORTANT: Algod's POST /v2/transactions returns the ID of the FIRST
+ * transaction in a group (go-algorand keeps this for backwards compatibility).
+ * A staking group is [payment, "stake" app call], and the backend must receive
+ * the app-call txid because it verifies the selector and local-state delta.
+ * Callers of grouped transactions therefore pass the wanted member's txid.
  */
-export async function submitSignedTxns(signedTxns: Uint8Array[]): Promise<string> {
+export async function submitSignedTxns(
+  signedTxns: Uint8Array[],
+  preferredTxId?: string
+): Promise<string> {
   const client = getAlgodClient()
-  const { txId } = await client.sendRawTransaction(signedTxns).do()
-  return txId
+  const response = await client.sendRawTransaction(signedTxns).do()
+  return preferredTxId || response.txid
 }
 
 /** Wait for transaction confirmation (up to 4 rounds ≈ ~16 seconds on TestNet). */

@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+import { apiClient, longRequestClient } from './client'
 import { Asset, MarketDataSeries } from '../types/market'
 import { Forecast, JobStatus, VerificationResult } from '../types/forecast'
 
@@ -38,8 +38,10 @@ export const forecastApi = {
     return res.data
   },
 
-  getForecastHistory: async (limit: number = 10): Promise<Forecast[]> => {
-    const res: any = await apiClient.get(`/forecasts/history?limit=${limit}`)
+  getForecastHistory: async (limit: number = 10, assetId?: string): Promise<Forecast[]> => {
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (assetId) query.set('asset_id', assetId)
+    const res: any = await apiClient.get(`/forecasts/history?${query.toString()}`)
     return res.data
   },
 
@@ -49,7 +51,7 @@ export const forecastApi = {
   },
 
   verifyForecast: async (forecastId: string): Promise<VerificationResult> => {
-    const res: any = await apiClient.get(`/verify/${forecastId}`)
+    const res: any = await longRequestClient.get(`/verify/${forecastId}`)
     return res.data
   },
 }

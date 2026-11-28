@@ -25,7 +25,7 @@ import {
   ContractInfo,
 } from '../../api/staking'
 import {
-  hasOptedIn,
+  fetchOptInStatus,
   buildOptInTxn,
   buildStakeTxns,
   buildClaimTxn,
@@ -38,6 +38,12 @@ import {
 
 function fmtAlgo(microalgos: number, decimals = 4) {
   return (microalgos / 1e6).toFixed(decimals)
+}
+
+function parseAlgoAmount(value: string): bigint | null {
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(value.trim())
+  if (!match) return null
+  return BigInt(match[1]) * 1_000_000n + BigInt((match[2] || '').padEnd(6, '0') || '0')
 }
 
 function fmtDate(iso: string) {
@@ -244,6 +250,10 @@ export const StakingPanel: React.FC = () => {
   const [stakingStep, setStakingStep] = useState('')
   const [stakingError, setStakingError] = useState<string | null>(null)
   const [stakingSuccess, setStakingSuccess] = useState<string | null>(null)
+  const [assistantQuestion, setAssistantQuestion] = useState('')
+  const [assistantAnswer, setAssistantAnswer] = useState<string | null>(null)
+  const [assistantError, setAssistantError] = useState<string | null>(null)
+  const [askingAssistant, setAskingAssistant] = useState(false)
 
   // Load contract info once
   useEffect(() => {
@@ -275,11 +285,21 @@ export const StakingPanel: React.FC = () => {
 
   const handleStake = async () => {
     if (!walletAddress || !selectedPlan || !contractInfo) return
-    const amountAlgo = parseFloat(stakeAmountAlgo)
-    if (isNaN(amountAlgo) || amountAlgo < selectedPlan.min_stake_algo) {
+    const amountMicroAlgosBig = parseAlgoAmount(stakeAmountAlgo)
+    if (amountMicroAlgosBig === null || amountMicroAlgosBig < BigInt(Math.round(selectedPlan.min_stake_algo * 1e6))) {
       setStakingError(`Minimum stake is ${selectedPlan.min_stake_algo} ALGO`)
       return
     }
+    if (selectedPlan.max_stake_algo !== null && selectedPlan.max_stake_algo !== undefined
+        && amountMicroAlgosBig > BigInt(Math.round(selectedPlan.max_stake_algo * 1e6))) {
+      setStakingError(`Maximum stake is ${selectedPlan.max_stake_algo} ALGO`)
+      return
+    }
+    if (amountMicroAlgosBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+      setStakingError('Stake amount is too large')
+      return
+    }
+    const amountAlgo = Number(amountMicroAlgosBig) / 1e6
     if (algoBalance !== null && amountAlgo > algoBalance - 0.5) {
       setStakingError('Insufficient balance (keep ≥ 0.5 ALGO for fees)')
       return
@@ -289,7 +309,7 @@ export const StakingPanel: React.FC = () => {
     setStakingError(null)
     setStakingSuccess(null)
 
-    const amountMicroAlgos = Math.floor(amountAlgo * 1e6)
+    const amountMicroAlgos = Number(amountMicroAlgosBig)
     const appId = contractInfo.app_id
     const appAddress = contractInfo.app_address
     let optinTxid: string | undefined
@@ -297,8 +317,11 @@ export const StakingPanel: React.FC = () => {
     try {
       // 1. Opt-in if not already opted in
       setStakingStep('Checking opt-in status...')
-      const alreadyOptedIn = await hasOptedIn(walletAddress, appId)
-      if (!alreadyOptedIn) {
+      const optInStatus = await fetchOptInStatus(walletAddress, appId)
+      if (optInStatus === null) {
+        throw new Error('Could not verify opt-in status on Algorand. Please retry before staking.')
+      }
+      if (!optInStatus) {
         setStakingStep('Step 1/3: Approve opt-in in Pera Wallet...')
         const optinTxn = await buildOptInTxn(walletAddress, appId)
         const signedOptin = await signTransaction([[{ txn: optinTxn, signers: [walletAddress] }]])
@@ -318,11 +341,12 @@ export const StakingPanel: React.FC = () => {
           { txn: appCallTxn, signers: [walletAddress] },
         ],
       ])
-      const stakeTxId = await submitSignedTxns(signedStake)
+      // Algod returns the first txid of a group (the payment). The backend
+      // verifies the "stake" app call, so explicitly pass that member's txid.
+      const stakeTxId = await submitSignedTxns(signedStake, appCallTxn.txID())
 
       setStakingStep('Step 3/3: Waiting for Algorand confirmation...')
-      const confirmed = await waitForConfirmation(stakeTxId)
-      const confirmedRound = confirmed['confirmed-round'] || Math.floor(Date.now() / 1000)
+      await waitForConfirmation(stakeTxId)
 
       // 3. Record in backend
       await stakingApi.recordStake({
@@ -350,6 +374,21 @@ export const StakingPanel: React.FC = () => {
     }
   }
 
+  const askAssistant = async () => {
+    if (!walletAddress || !assistantQuestion.trim()) return
+    setAskingAssistant(true)
+    setAssistantError(null)
+    setAssistantAnswer(null)
+    try {
+      const reply = await stakingApi.askAssistant(walletAddress, assistantQuestion)
+      setAssistantAnswer(reply.answer)
+    } catch (err: any) {
+      setAssistantError(err.message || 'Staking assistant is unavailable')
+    } finally {
+      setAskingAssistant(false)
+    }
+  }
+
   if (!isConnected) {
     return (
       <div className="bg-gray-900/60 border border-gray-800 rounded-2xl p-8 text-center space-y-3">
@@ -359,6 +398,7 @@ export const StakingPanel: React.FC = () => {
           Connect your Pera Wallet using the button in the navigation bar to access staking plans and manage your positions.
         </p>
       </div>
+
     )
   }
 
@@ -395,6 +435,34 @@ export const StakingPanel: React.FC = () => {
         </button>
       </div>
 
+      <p className="text-xs text-gray-500">
+        Rewards are estimates based on the displayed APY and elapsed time. Claims depend on the funded TestNet reward reserve; returns are not guaranteed.
+      </p>
+
+      <section className="bg-gray-900/60 border border-gray-800 rounded-xl p-4 space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold text-white">Ask Gemini about this portfolio</h3>
+          <p className="text-xs text-gray-500 mt-1">Answers use current AlgoStakes records. Gemini cannot sign or submit transactions.</p>
+        </div>
+        <div className="flex gap-2">
+          <input
+            value={assistantQuestion}
+            onChange={(event) => setAssistantQuestion(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') void askAssistant() }}
+            maxLength={1000}
+            placeholder="Ask about a stake, reward estimate, or lock period..."
+            className="min-w-0 flex-1 rounded-lg bg-gray-950 border border-gray-700 px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-blue-500"
+          />
+          <button
+            onClick={() => void askAssistant()}
+            disabled={askingAssistant || !assistantQuestion.trim()}
+            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-semibold"
+          >{askingAssistant ? 'Thinking…' : 'Ask'}</button>
+        </div>
+        {assistantError && <p className="text-xs text-red-300">{assistantError}</p>}
+        {assistantAnswer && <p className="text-sm text-gray-300 whitespace-pre-wrap">{assistantAnswer}</p>}
+      </section>
+
       {/* Portfolio Summary */}
       {portfolio && (
         <div className="grid grid-cols-3 gap-3">
@@ -411,6 +479,31 @@ export const StakingPanel: React.FC = () => {
             <div className="text-lg font-bold text-amber-400 font-mono">{fmtAlgo(portfolio.total_claimed_microalgos, 4)} ALGO</div>
           </div>
         </div>
+      )}
+
+      {portfolio && portfolio.transaction_history.length > 0 && (
+        <section className="bg-gray-900/60 border border-gray-800 rounded-xl p-4 space-y-3">
+          <h3 className="text-sm font-semibold text-white">Staking transaction history</h3>
+          <div className="space-y-2">
+            {portfolio.transaction_history.map((transaction) => (
+              <div key={transaction.txid} className="flex flex-wrap items-center justify-between gap-2 text-xs border-t border-gray-800 pt-2">
+                <div className="flex items-center gap-2 text-gray-300">
+                  <span className="capitalize">{transaction.tx_type}</span>
+                  <span className={transaction.confirmation_status === 'CONFIRMED' ? 'text-emerald-400' : 'text-amber-400'}>
+                    {transaction.confirmation_status}
+                  </span>
+                  {transaction.confirmed_round && <span className="text-gray-600">Round {transaction.confirmed_round}</span>}
+                </div>
+                <a
+                  href={`https://testnet.explorer.perawallet.app/tx/${transaction.txid}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-blue-400 hover:text-blue-300"
+                >{transaction.txid.slice(0, 8)}…{transaction.txid.slice(-6)} <ExternalLink className="w-3 h-3" /></a>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* New Stake Form */}

@@ -6,6 +6,23 @@ interface ForecastHistoryProps {
   onSelectForecast: (f: Forecast) => void
 }
 
+function auditStatus(forecast: Forecast): { label: string; className: string; title?: string } {
+  const status = forecast.blockchain?.status
+  const reason = forecast.blockchain?.failure_reason
+  switch (status) {
+    case 'CONFIRMED':
+      return { label: 'Confirmed', className: 'text-emerald-400' }
+    case 'PENDING':
+      return { label: 'Pending confirmation', className: 'text-amber-400' }
+    case 'PENDING_CONFIG':
+      return { label: 'Hash only · chain not configured', className: 'text-amber-400', title: reason ?? undefined }
+    case 'FAILED':
+      return { label: 'Anchor failed', className: 'text-red-400', title: reason ?? 'On-chain anchoring failed' }
+    default:
+      return { label: 'Hash computed', className: 'text-gray-400' }
+  }
+}
+
 export function ForecastHistory({ history, onSelectForecast }: ForecastHistoryProps) {
   if (history.length === 0) return null
 
@@ -38,6 +55,7 @@ export function ForecastHistory({ history, onSelectForecast }: ForecastHistoryPr
             {history.map((f) => {
               const isBull = f.direction.includes('BULLISH')
               const isBear = f.direction.includes('BEARISH')
+              const audit = auditStatus(f)
 
               return (
                 <tr key={f.forecast_id} className="hover:bg-gray-800/30 transition">
@@ -71,15 +89,22 @@ export function ForecastHistory({ history, onSelectForecast }: ForecastHistoryPr
                   </td>
                   <td className="py-3 px-4 font-mono font-bold text-white">
                     ${f.predicted_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    <span className="text-[10px] text-gray-400 ml-1">({f.predicted_delta_pct > 0 ? '+' : ''}{f.predicted_delta_pct}%)</span>
+                    <span className="text-[10px] text-gray-400 ml-1">
+                      {f.direction === 'NEUTRAL' && f.expected_move_pct > 0
+                        ? `(±${f.expected_move_pct}%)`
+                        : `(${f.predicted_delta_pct > 0 ? '+' : ''}${f.predicted_delta_pct}%)`}
+                    </span>
                   </td>
                   <td className="py-3 px-4 font-mono font-semibold text-blue-400">
                     {(f.confidence_score * 100).toFixed(0)}%
                   </td>
                   <td className="py-3 px-4">
-                    <span className="inline-flex items-center space-x-1 text-[11px] text-purple-400 font-mono">
+                    <span
+                      className={`inline-flex items-center space-x-1 text-[11px] font-mono ${audit.className}`}
+                      title={audit.title}
+                    >
                       <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>{f.blockchain.status === 'CONFIRMED' ? 'Confirmed' : 'SHA-256'}</span>
+                      <span>{audit.label}</span>
                     </span>
                   </td>
                   <td className="py-3 px-4 text-right">

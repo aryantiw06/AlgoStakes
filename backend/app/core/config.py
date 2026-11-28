@@ -12,12 +12,16 @@ class Settings(BaseSettings):
 
     # AI Configuration
     GEMINI_API_KEY: Optional[str] = None
-    GEMINI_MODEL: str = "gemini-1.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
 
     # Market Data (CoinGecko)
     COINGECKO_BASE_URL: str = "https://api.coingecko.com/api/v3"
     COINGECKO_API_KEY: Optional[str] = None
-    CACHE_TTL_SECONDS: int = 300  # 5 minutes in-memory / db cache
+    CACHE_TTL_SECONDS: int = 300  # 5 minutes DB snapshot cache
+    # Short TTL for raw CoinGecko HTTP responses (simple/price and ohlc).
+    # Prevents rapid UI interactions (vault NAV typing, asset switching) from
+    # triggering rate limits; stale entries are still served on HTTP 429.
+    MARKET_API_CACHE_TTL_SECONDS: int = 60
 
     # Blockchain (Algorand Testnet)
     ALGORAND_ALGOD_ADDRESS: str = "https://testnet-api.algonode.cloud"
@@ -33,8 +37,15 @@ class Settings(BaseSettings):
 
     # Governance Versioning
     SCHEMA_VERSION: str = "forecast-canonical-v2.0"
+    CANONICAL_RISK_SCHEMA_VERSION: str = "forecast-canonical-v2.1"
+    VAULT_RISK_SCHEMA_VERSION: str = "vault-risk-v1.0"
     FEATURE_SET_VERSION: str = "features-ohlcv-indicators-v1.0"
     MODEL_VERSION: str = "ml-ensemble-v1.0.0"
+
+    # Delta-Neutral Adaptive Vault (optional; works undeployed by default)
+    VAULT_APP_ID: int = 0
+    VAULT_APP_ADDRESS: str = ""
+    VAULT_DEFAULT_NAV_ALGO: float = 100_000.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

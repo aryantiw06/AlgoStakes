@@ -1,0 +1,20 @@
+{
+  "network": "algorand-testnet",
+  "app_id": 777521653,
+  "app_address": "4JXZHK3IS2O43QYQQL25RVZOFHTQMBTA54BE5XIQMCCLY2IDREMW7QDNTI",
+  "creator": "RXEEXFNLWRPBGWEVMJFK6V2OTXAJ25S562FLV5JJUGFFN4ZCAODDT6PWDQ",
+  "creation_txid": "7XLJKYLBHXGMDVUNZIVJVLW6VI2GHVVSIPC53IZTFF6SLEBAL4FA",
+  "confirmed_round": 69704905,
+  "global_schema": {
+    "num_uints": 8,
+    "num_byte_slices": 8
+  },
+  "local_schema": {
+    "num_uints": 2,
+    "num_byte_slices": 0
+  },
+  "approval_sha256": "e7acb300c38ca5c96bf930364ba55435f6d076ccbd25785000f05eea8377b71f",
+  "clear_sha256": "db7f40b360b2d76889d3a501a6c00c1fd47d03654d50ff34f9c2220f0cef6b68",
+  "settings_source": "backend.app.core.config",
+  "explorer_url": "https://testnet.explorer.perawallet.app/application/777521653"
+}

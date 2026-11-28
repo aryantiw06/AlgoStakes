@@ -19,6 +19,11 @@ from backend.app.ml.inference import MLInferenceService
 from backend.app.agents.orchestrator import AgentOrchestrator
 from backend.app.services.consensus_engine import ConsensusEngine
 from backend.app.services.blockchain_service import BlockchainService
+from backend.app.services.vault_risk_service import (
+    VaultRiskInputs,
+    build_live_risk_snapshot,
+    evaluate_risk,
+)
 from backend.app.schemas.agent import (
     AgentAnalysisOutput, AgentRoleEnum, AgentProbabilities, EvidenceItem
 )
@@ -128,6 +133,7 @@ class ForecastExecutionService:
                     baseline_price=snapshot.close_price,
                     predicted_price=consensus["predicted_price"],
                     predicted_delta_pct=consensus["predicted_delta_pct"],
+                    expected_move_pct=consensus["expected_move_pct"],
                     direction=consensus["direction"].value,
                     prob_bullish=consensus["probabilities"].bullish,
                     prob_neutral=consensus["probabilities"].neutral,
@@ -168,6 +174,36 @@ class ForecastExecutionService:
                 job.current_step = "Committing SHA-256 State Hash to Algorand Testnet Note"
                 await session.commit()
 
+                # Evaluate the vault protocol math from this forecast's raw
+                # max_prob (single rho haircut) and commit it in Canonical v2.1.
+                consensus_overrides = {
+                    "max_prob": max(
+                        consensus["probabilities"].bullish,
+                        consensus["probabilities"].neutral,
+                        consensus["probabilities"].bearish,
+                    ),
+                    "confidence": consensus["confidence_score"],
+                    "disagreement": consensus["agent_disagreement_index"],
+                    "contrarian_risk_factor": consensus["contrarian_risk_factor"],
+                }
+                try:
+                    vault_snapshot = await build_live_risk_snapshot(
+                        session, job.asset_id, overrides=consensus_overrides
+                    )
+                except Exception as exc:
+                    # Risk anchoring must never fail an otherwise valid forecast.
+                    logger.warning("Vault risk snapshot unavailable: %s", exc)
+                    fallback = evaluate_risk(VaultRiskInputs(
+                        asset_id=job.asset_id,
+                        **consensus_overrides,
+                        nav_algo=settings.VAULT_DEFAULT_NAV_ALGO,
+                    ))
+                    vault_snapshot = {
+                        "risk": fallback.to_dict(),
+                        "hedge": {"venue": "simulated-perps-basis-v1"},
+                        "vault": {"app_id": settings.VAULT_APP_ID},
+                    }
+
                 forecast_dict = {
                     "asset_id": forecast.asset_id,
                     "baseline_price": forecast.baseline_price,
@@ -179,6 +215,12 @@ class ForecastExecutionService:
                     "prob_neutral": forecast.prob_neutral,
                     "schema_version": forecast.schema_version,
                     "target_timestamp": target_timestamp.isoformat(),
+                    "confidence_score": consensus["confidence_score"],
+                    "agent_disagreement_index": consensus["agent_disagreement_index"],
+                    "contrarian_risk_factor": consensus["contrarian_risk_factor"],
+                    "vault_risk": vault_snapshot["risk"],
+                    "hedge": vault_snapshot["hedge"],
+                    "vault_app_id": vault_snapshot["vault"]["app_id"],
                 }
 
                 _, canonical_json, sha256_hash = BlockchainService.build_canonical_payload(forecast_dict)
@@ -211,7 +253,11 @@ class ForecastExecutionService:
                 logger.info("Successfully completed ForecastJob [%s] -> Forecast [%s]", job.id, forecast.id)
 
             except Exception as e:
-                logger.error("ForecastJob [%s] failed: %s", job.id, e, exc_info=True)
+                # A failed flush leaves the session in a rollback-only state;
+                # recover it before attempting to persist the failure status.
+                await session.rollback()
+                job = await session.get(ForecastJob, job_id)
+                logger.error("ForecastJob [%s] failed: %s", job_id, e, exc_info=True)
                 job.status = "FAILED"
                 job.error_code = "PIPELINE_ERROR"
                 job.error_message = str(e)

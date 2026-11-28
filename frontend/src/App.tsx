@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   TrendingUp,
   Cpu,
@@ -19,6 +19,9 @@ import { AdversarialAlert } from './components/dashboard/AdversarialAlert'
 import { AgentGrid } from './components/dashboard/AgentGrid'
 import { ForecastHistory } from './components/dashboard/ForecastHistory'
 import { VerificationModal } from './components/verification/VerificationModal'
+import { PeraWalletButton } from './components/wallet/PeraWalletButton'
+import { StakingPanel } from './components/staking/StakingPanel'
+import { VaultPanel } from './components/vault/VaultPanel'
 
 export default function App() {
   const [assets, setAssets] = useState<Asset[]>([])
@@ -39,6 +42,11 @@ export default function App() {
   // History state
   const [history, setHistory] = useState<Forecast[]>([])
 
+  // Guards against stale responses when the selected asset changes mid-flight.
+  const requestGeneration = useRef(0)
+  const selectedAssetIdRef = useRef(selectedAssetId)
+  selectedAssetIdRef.current = selectedAssetId
+
   // 1. Fetch Assets on mount
   useEffect(() => {
     marketApi
@@ -52,38 +60,63 @@ export default function App() {
       .catch((err) => console.error('Failed to load assets:', err))
   }, [])
 
-  // 2. Fetch Market Bars & Latest Forecast when asset changes
+  // 2. Fetch Market Bars & Latest Forecast when asset changes.
+  // Every async response is tagged with a generation so a slow BTC request can
+  // never overwrite the ETH view after the user switches assets.
   const loadAssetData = () => {
+    const generation = ++requestGeneration.current
+    const assetId = selectedAssetId
+
     setLoadingMarket(true)
     setMarketError(null)
+    setCurrentForecast(null)
+    // A job started for the previous asset is no longer displayed here; keep
+    // the backend job running but release the local spinner.
+    setGenerating(false)
+    setActiveJob(null)
+    setPipelineError(null)
 
     // Load bars
     marketApi
-      .getMarketBars(selectedAssetId, 14)
+      .getMarketBars(assetId, 14)
       .then((data) => {
+        if (generation !== requestGeneration.current) return
         setMarketData(data)
         setLoadingMarket(false)
       })
       .catch((err) => {
+        if (generation !== requestGeneration.current) return
         setMarketError(err.message || 'Market data unavailable')
         setLoadingMarket(false)
       })
 
     // Load latest forecast if available
     forecastApi
-      .getLatestForecast(selectedAssetId)
-      .then((fc) => setCurrentForecast(fc))
-      .catch(() => setCurrentForecast(null))
+      .getLatestForecast(assetId)
+      .then((fc) => {
+        if (generation !== requestGeneration.current) return
+        setCurrentForecast(fc)
+      })
+      .catch(() => {
+        if (generation !== requestGeneration.current) return
+        setCurrentForecast(null)
+      })
 
-    // Load history
+    // History is asset-scoped so the audit trail matches the selected asset.
     forecastApi
-      .getForecastHistory(10)
-      .then((h) => setHistory(h))
+      .getForecastHistory(10, assetId)
+      .then((h) => {
+        if (generation !== requestGeneration.current) return
+        setHistory(h)
+      })
       .catch(() => {})
   }
 
   useEffect(() => {
     loadAssetData()
+    return () => {
+      requestGeneration.current += 1
+    }
   }, [selectedAssetId])
 
   // 3. Trigger Asynchronous Forecast Pipeline
@@ -99,35 +132,48 @@ export default function App() {
     }
   }
 
-  // 4. Polling effect for active ForecastJob
+  // 4. Polling effect for active ForecastJob. Results are applied only to the
+  // asset that owns the job, even if the user switches assets while it runs.
   useEffect(() => {
     if (!activeJob || activeJob.status === 'COMPLETED' || activeJob.status === 'FAILED') {
       return
     }
 
+    const generation = requestGeneration.current
+    const jobAssetId = activeJob.asset_id
+    let cancelled = false
+
     const interval = setInterval(async () => {
       try {
         const updated = await forecastApi.getJobStatus(activeJob.job_id)
+        if (cancelled || generation !== requestGeneration.current) return
         setActiveJob(updated)
 
         if (updated.status === 'COMPLETED' && updated.forecast_id) {
           const newForecast = await forecastApi.getForecastById(updated.forecast_id)
+          if (cancelled || generation !== requestGeneration.current) return
+          // Ignore a completed job whose forecast belongs to another asset.
+          if (newForecast.asset_id !== selectedAssetIdRef.current) return
           setCurrentForecast(newForecast)
           setGenerating(false)
-          // Refresh history
-          const updatedHistory = await forecastApi.getForecastHistory(10)
-          setHistory(updatedHistory)
+          const updatedHistory = await forecastApi.getForecastHistory(10, selectedAssetIdRef.current)
+          if (!cancelled && generation === requestGeneration.current) setHistory(updatedHistory)
         } else if (updated.status === 'FAILED') {
+          if (jobAssetId !== selectedAssetIdRef.current) return
           setPipelineError(updated.error_message || 'Pipeline execution failed.')
           setGenerating(false)
         }
       } catch (err: any) {
+        if (cancelled || generation !== requestGeneration.current) return
         setPipelineError(err.message || 'Error checking job status')
         setGenerating(false)
       }
     }, 1500)
 
-    return () => clearInterval(interval)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
   }, [activeJob])
 
   const selectedAsset = assets.find((a) => a.id === selectedAssetId)
@@ -180,6 +226,7 @@ export default function App() {
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
               <span className="text-gray-300 font-mono">Algorand Testnet</span>
             </div>
+            <PeraWalletButton />
           </div>
         </div>
       </header>
@@ -228,6 +275,13 @@ export default function App() {
             <div className="text-xs text-gray-500 mt-1">Algorand 0.001 ALGO Fee</div>
           </div>
         </div>
+
+        <StakingPanel />
+
+        <VaultPanel
+          assetId={selectedAssetId}
+          assetSymbol={selectedAsset?.symbol}
+        />
 
         {/* Action Bar / Forecast Generator Callout */}
         <div className="bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-purple-950/40 border border-blue-900/40 rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-xl">

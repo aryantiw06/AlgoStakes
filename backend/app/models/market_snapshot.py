@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import String, Float, DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.core.database import Base
+from backend.app.core.timeutil import utc_now_naive
 
 
 class MarketDataSnapshot(Base):
@@ -29,7 +30,7 @@ class MarketDataSnapshot(Base):
     raw_payload_json: Mapped[str] = mapped_column(Text, nullable=False)
     raw_payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     feature_set_version: Mapped[str] = mapped_column(String(50), default="features-ohlcv-indicators-v1.0")
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive)
 
     asset = relationship("Asset", back_populates="snapshots")
     forecasts = relationship("Forecast", back_populates="snapshot")

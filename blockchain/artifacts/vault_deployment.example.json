@@ -1,0 +1,21 @@
+{
+  "network": "algorand-testnet",
+  "app_id": 0,
+  "app_address": "",
+  "creator": "",
+  "creation_txid": "",
+  "confirmed_round": 0,
+  "global_schema": {
+    "num_uints": 8,
+    "num_byte_slices": 8
+  },
+  "local_schema": {
+    "num_uints": 2,
+    "num_byte_slices": 0
+  },
+  "approval_sha256": "",
+  "clear_sha256": "",
+  "settings_source": "",
+  "explorer_url": "",
+  "note": "Template only: app_id 0 means not deployed. Copy to vault_deployment.json via deploy_vault.py --write-artifact after a confirmed deployment."
+}

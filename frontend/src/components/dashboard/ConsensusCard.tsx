@@ -67,11 +67,16 @@ export function ConsensusCard({ forecast, onOpenVerification }: ConsensusCardPro
           </div>
           <div
             className={`text-xs font-semibold mt-1 ${
-              forecast.predicted_delta_pct >= 0 ? 'text-emerald-400' : 'text-red-400'
+              forecast.direction === 'NEUTRAL'
+                ? 'text-gray-400'
+                : forecast.predicted_delta_pct >= 0
+                ? 'text-emerald-400'
+                : 'text-red-400'
             }`}
           >
-            {forecast.predicted_delta_pct >= 0 ? '+' : ''}
-            {forecast.predicted_delta_pct.toFixed(2)}% vs baseline
+            {forecast.direction === 'NEUTRAL' && forecast.expected_move_pct > 0
+              ? `±${forecast.expected_move_pct.toFixed(2)}% expected range (no directional bias)`
+              : `${forecast.predicted_delta_pct >= 0 ? '+' : ''}${forecast.predicted_delta_pct.toFixed(2)}% vs baseline`}
           </div>
         </div>
 

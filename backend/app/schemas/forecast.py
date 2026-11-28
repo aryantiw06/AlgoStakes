@@ -1,8 +1,8 @@
 """Forecast and Consensus Schemas."""
 from pydantic import BaseModel, Field
 from typing import List, Optional, Dict, Any
-from datetime import datetime
 from enum import Enum
+from backend.app.core.timeutil import UtcDateTime
 from backend.app.schemas.agent import AgentAnalysisOutput
 
 
@@ -28,6 +28,7 @@ class BlockchainVerificationSummary(BaseModel):
     fee_algo: float = 0.001
     canonical_sha256: str
     explorer_url: Optional[str] = None
+    failure_reason: Optional[str] = None
 
 
 class MLInferenceSummary(BaseModel):
@@ -40,12 +41,13 @@ class ForecastResponse(BaseModel):
     forecast_id: str
     asset_id: str
     symbol: str
-    created_at: datetime
-    target_timestamp: datetime
+    created_at: UtcDateTime
+    target_timestamp: UtcDateTime
     horizon_hours: int
     baseline_price: float
     predicted_price: float
     predicted_delta_pct: float
+    expected_move_pct: float = 0.0
     direction: DirectionEnum
     probabilities: ProbabilityDistribution
     confidence_score: float

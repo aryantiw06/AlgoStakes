@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import String, Float, Integer, DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.core.database import Base
+from backend.app.core.timeutil import utc_now_naive
 
 
 class AgentAnalysis(Base):
@@ -25,6 +26,6 @@ class AgentAnalysis(Base):
     
     prompt_version: Mapped[str] = mapped_column(String(50), default="v1.0")
     execution_time_ms: Mapped[int] = mapped_column(Integer, default=0)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive)
 
     forecast = relationship("Forecast", back_populates="agent_analyses")

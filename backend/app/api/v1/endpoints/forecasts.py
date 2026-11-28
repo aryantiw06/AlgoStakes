@@ -68,6 +68,7 @@ def _format_forecast_response(forecast: Forecast) -> ForecastResponse:
         fee_algo=b_record.network_fee_algo if b_record else 0.001,
         canonical_sha256=b_record.canonical_sha256 if b_record else "",
         explorer_url=f"https://testnet.explorer.perawallet.app/tx/{b_record.tx_id}" if b_record and b_record.tx_id else None,
+        failure_reason=b_record.failure_reason if b_record else None,
     )
 
     return ForecastResponse(
@@ -80,6 +81,7 @@ def _format_forecast_response(forecast: Forecast) -> ForecastResponse:
         baseline_price=forecast.baseline_price,
         predicted_price=forecast.predicted_price,
         predicted_delta_pct=forecast.predicted_delta_pct,
+        expected_move_pct=getattr(forecast, "expected_move_pct", 0.0),
         direction=forecast.direction,
         probabilities=ProbabilityDistribution(
             bullish=forecast.prob_bullish,
@@ -134,9 +136,10 @@ async def get_latest_forecast(
 @router.get("/history", response_model=ResponseEnvelope[List[ForecastResponse]])
 async def list_forecast_history(
     limit: int = Query(default=10, ge=1, le=50),
+    asset_id: str | None = Query(default=None),
     session: AsyncSession = Depends(get_db),
 ):
-    """Retrieve list of historical forecasts."""
+    """Retrieve historical forecasts, optionally scoped to one asset."""
     stmt = (
         select(Forecast)
         .options(
@@ -147,6 +150,8 @@ async def list_forecast_history(
         .order_by(Forecast.created_at.desc())
         .limit(limit)
     )
+    if asset_id:
+        stmt = stmt.where(Forecast.asset_id == asset_id)
     res = await session.execute(stmt)
     forecasts = res.scalars().all()
     return ResponseEnvelope(

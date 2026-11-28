@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import String, Integer, DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.core.database import Base
+from backend.app.core.timeutil import utc_now_naive
 
 
 class ForecastJob(Base):
@@ -18,8 +19,8 @@ class ForecastJob(Base):
     error_code: Mapped[str] = mapped_column(String(50), nullable=True)
     error_message: Mapped[str] = mapped_column(Text, nullable=True)
     forecast_id: Mapped[str] = mapped_column(String(36), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive, onupdate=utc_now_naive)
     completed_at: Mapped[datetime] = mapped_column(DateTime, nullable=True)
 
     asset = relationship("Asset", back_populates="jobs")

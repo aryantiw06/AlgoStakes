@@ -1,8 +1,11 @@
 """Market Data Service with CoinGecko Integration and Immutable Snapshotting."""
+import asyncio
 import json
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Dict, Any, Optional, Tuple
+from urllib.parse import urlencode
+
 import httpx
 import pandas as pd
 from sqlalchemy import select
@@ -25,8 +28,19 @@ TRACKED_ASSETS_SEED = [
     {"id": "solana", "symbol": "SOL", "name": "Solana"},
 ]
 
+# Raw CoinGecko HTTP responses are cached for MARKET_API_CACHE_TTL_SECONDS.
+# Cached values remain available as stale fallbacks when CoinGecko returns 429.
+_HTTP_RESPONSE_CACHE: Dict[str, Tuple[datetime, Any]] = {}
+_CACHE_LOCKS: Dict[str, asyncio.Lock] = {}
+
 # In-memory DataFrame cache: {asset_id: (cached_at_datetime, df)}
 _OHLCV_CACHE: Dict[str, Tuple[datetime, pd.DataFrame]] = {}
+
+
+def _cache_key(path: str, params: Dict[str, Any]) -> str:
+    """Stable key for a CoinGecko endpoint + query parameters."""
+    normalized = tuple(sorted((str(key), str(value)) for key, value in params.items()))
+    return f"{path}?{urlencode(normalized)}"
 
 
 class MarketDataService:
@@ -50,35 +64,108 @@ class MarketDataService:
             logger.info("Seeded initial tracked cryptocurrency assets.")
 
     @classmethod
+    async def _coingecko_json(
+        cls,
+        path: str,
+        params: Dict[str, Any],
+        timeout: float,
+    ) -> Tuple[Optional[Any], bool, bool]:
+        """Fetch and cache a CoinGecko JSON response.
+
+        Returns ``(data, stale, rate_limited)``. A hit within the 60-second TTL
+        is served without a network call. On HTTP 429, the last successful
+        value is returned as a stale fallback rather than surfacing an error.
+        A per-key lock prevents concurrent UI requests from stampeding the API.
+        """
+        key = _cache_key(path, params)
+        now = datetime.now(timezone.utc)
+        cached = _HTTP_RESPONSE_CACHE.get(key)
+        if cached and (now - cached[0]).total_seconds() < settings.MARKET_API_CACHE_TTL_SECONDS:
+            logger.info("Serving cached CoinGecko response for %s", key)
+            return cached[1], False, False
+
+        lock = _CACHE_LOCKS.setdefault(key, asyncio.Lock())
+        async with lock:
+            # Another coroutine may have refreshed this key while we waited.
+            now = datetime.now(timezone.utc)
+            cached = _HTTP_RESPONSE_CACHE.get(key)
+            if cached and (now - cached[0]).total_seconds() < settings.MARKET_API_CACHE_TTL_SECONDS:
+                return cached[1], False, False
+
+            headers = {}
+            if settings.COINGECKO_API_KEY:
+                headers["x-cg-demo-api-key"] = settings.COINGECKO_API_KEY
+
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    resp = await client.get(
+                        f"{settings.COINGECKO_BASE_URL}{path}",
+                        params=params,
+                        headers=headers,
+                    )
+
+                if resp.status_code == 200:
+                    data = resp.json()
+                    _HTTP_RESPONSE_CACHE[key] = (datetime.now(timezone.utc), data)
+                    return data, False, False
+
+                if resp.status_code == 429:
+                    if cached:
+                        logger.warning(
+                            "CoinGecko 429 for %s; serving stale cached response.", key
+                        )
+                        # Keep the stale value available without re-hitting the
+                        # rate-limited endpoint on every subsequent UI keystroke.
+                        _HTTP_RESPONSE_CACHE[key] = (datetime.now(timezone.utc), cached[1])
+                        return cached[1], True, True
+                    logger.warning("CoinGecko 429 for %s; no cached response available.", key)
+                    return None, False, True
+
+                logger.warning(
+                    "CoinGecko returned HTTP %s for %s: %s", resp.status_code, key, resp.text
+                )
+                if cached:
+                    return cached[1], True, False
+                return None, False, False
+            except Exception as exc:
+                logger.warning("CoinGecko request failed for %s: %s", key, exc)
+                if cached:
+                    return cached[1], True, False
+                return None, False, False
+
+    @classmethod
+    async def fetch_simple_prices(
+        cls,
+        params: Dict[str, Any],
+        timeout: float = 10.0,
+    ) -> Tuple[Dict[str, Any], bool, bool]:
+        """Cached ``/simple/price`` fetch with stale-on-429 fallback."""
+        data, stale, rate_limited = await cls._coingecko_json(
+            "/simple/price", params, timeout
+        )
+        if isinstance(data, dict):
+            return data, stale, rate_limited
+        return {}, stale, rate_limited
+
+    @classmethod
     async def get_tracked_assets(cls, session: AsyncSession) -> List[Dict[str, Any]]:
         """Fetch all tracked assets combined with latest price data."""
         await cls.seed_assets_if_empty(session)
         result = await session.execute(select(Asset).where(Asset.is_active == True))
         assets = result.scalars().all()
 
-        # Fetch live overview stats from CoinGecko
+        # Fetch live overview stats from CoinGecko through the shared cache.
+        # Stale values are reused on 429 so asset switching cannot rate-limit.
         asset_ids_str = ",".join([a.id for a in assets])
-        price_map = {}
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                url = f"{settings.COINGECKO_BASE_URL}/simple/price"
-                params = {
-                    "ids": asset_ids_str,
-                    "vs_currencies": "usd",
-                    "include_24hr_change": "true",
-                    "include_market_cap": "true",
-                    "include_24hr_vol": "true",
-                }
-                headers = {}
-                if settings.COINGECKO_API_KEY:
-                    headers["x-cg-demo-api-key"] = settings.COINGECKO_API_KEY
-                resp = await client.get(url, params=params, headers=headers)
-                if resp.status_code == 200:
-                    price_map = resp.json()
-                else:
-                    logger.warning("CoinGecko price API returned %s: %s", resp.status_code, resp.text)
-        except Exception as e:
-            logger.warning("Failed to fetch live prices from CoinGecko: %s", e)
+        price_map, stale, _ = await cls.fetch_simple_prices({
+            "ids": asset_ids_str,
+            "vs_currencies": "usd",
+            "include_24hr_change": "true",
+            "include_market_cap": "true",
+            "include_24hr_vol": "true",
+        })
+        if stale:
+            logger.info("Assets overview is using cached CoinGecko prices.")
 
         output = []
         for a in assets:
@@ -98,44 +185,49 @@ class MarketDataService:
     @classmethod
     async def fetch_ohlcv(cls, asset_id: str, days: int = 14) -> pd.DataFrame:
         """
-        Fetch real historical OHLCV data from CoinGecko API with 5-minute TTL caching.
-        Protects against CoinGecko 429 rate limits while ensuring real data fidelity.
-        Never generates synthetic fake data.
+        Fetch real historical OHLCV data from CoinGecko API with a 60-second
+        in-memory TTL. Stale real data is served on HTTP 429 so asset switching
+        cannot surface rate-limit errors. Never generates synthetic fake data.
         """
         now = datetime.now(timezone.utc)
         if asset_id in _OHLCV_CACHE:
             cached_time, cached_df = _OHLCV_CACHE[asset_id]
-            if (now - cached_time).total_seconds() < settings.CACHE_TTL_SECONDS:
-                logger.info("Serving in-memory cached OHLCV for %s (age: %.1fs)", asset_id, (now - cached_time).total_seconds())
+            age = (now - cached_time).total_seconds()
+            if age < settings.MARKET_API_CACHE_TTL_SECONDS:
+                logger.info("Serving in-memory cached OHLCV for %s (age: %.1fs)", asset_id, age)
                 return cached_df.copy()
 
-        url = f"{settings.COINGECKO_BASE_URL}/coins/{asset_id}/ohlc"
         params = {"vs_currency": "usd", "days": str(days)}
-        headers = {}
-        if settings.COINGECKO_API_KEY:
-            headers["x-cg-demo-api-key"] = settings.COINGECKO_API_KEY
+        data, stale, rate_limited = await cls._coingecko_json(
+            f"/coins/{asset_id}/ohlc", params, 15.0
+        )
+
+        if stale and asset_id in _OHLCV_CACHE:
+            logger.warning(
+                "CoinGecko 429 received; serving previously cached real OHLCV for %s.",
+                asset_id,
+            )
+            return _OHLCV_CACHE[asset_id][1].copy()
+
+        if data is None:
+            if asset_id in _OHLCV_CACHE:
+                return _OHLCV_CACHE[asset_id][1].copy()
+            if rate_limited:
+                raise MarketDataUnavailableError(
+                    f"CoinGecko API rate limit reached (HTTP 429) while fetching {asset_id}."
+                )
+            raise MarketDataUnavailableError(
+                f"CoinGecko did not return OHLCV data for {asset_id}."
+            )
+
+        if not data or not isinstance(data, list):
+            if asset_id in _OHLCV_CACHE:
+                return _OHLCV_CACHE[asset_id][1].copy()
+            raise MarketDataUnavailableError(
+                f"No OHLCV data returned by CoinGecko for {asset_id}."
+            )
 
         try:
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.get(url, params=params, headers=headers)
-                if resp.status_code == 429:
-                    if asset_id in _OHLCV_CACHE:
-                        logger.warning("CoinGecko 429 received; serving previously cached real OHLCV for %s.", asset_id)
-                        return _OHLCV_CACHE[asset_id][1].copy()
-                    raise MarketDataUnavailableError(
-                        f"CoinGecko API rate limit reached (HTTP 429) while fetching {asset_id}."
-                    )
-                if resp.status_code != 200:
-                    if asset_id in _OHLCV_CACHE:
-                        return _OHLCV_CACHE[asset_id][1].copy()
-                    raise MarketDataUnavailableError(
-                        f"CoinGecko returned HTTP {resp.status_code}: {resp.text}"
-                    )
-                data = resp.json()
-
-            if not data or not isinstance(data, list):
-                raise MarketDataUnavailableError(f"No OHLCV data returned by CoinGecko for {asset_id}.")
-
             # Format: [ [time, open, high, low, close], ... ]
             rows = []
             for bar in data:
@@ -148,20 +240,16 @@ class MarketDataService:
                     "volume": float(bar[4]) * 100.0,  # Approximate bar volume if unavailable in /ohlc
                 })
 
-            df = pd.DataFrame(rows)
-            # Enrich with technical indicators
-            df = IndicatorService.enrich_ohlcv(df)
-            
-            # Store in cache
-            _OHLCV_CACHE[asset_id] = (now, df)
-            return df
-
-        except MarketDataUnavailableError:
-            raise
-        except Exception as e:
+            df = IndicatorService.enrich_ohlcv(pd.DataFrame(rows))
+        except Exception as exc:
             if asset_id in _OHLCV_CACHE:
                 return _OHLCV_CACHE[asset_id][1].copy()
-            raise MarketDataUnavailableError(f"Failed to fetch market data for {asset_id}: {str(e)}")
+            raise MarketDataUnavailableError(
+                f"Failed to parse market data for {asset_id}: {exc}"
+            )
+
+        _OHLCV_CACHE[asset_id] = (datetime.now(timezone.utc), df)
+        return df
 
     @classmethod
     async def get_or_create_snapshot(
@@ -194,25 +282,22 @@ class MarketDataService:
         df = await cls.fetch_ohlcv(asset_id, days=14)
         latest_bar = df.iloc[-1]
 
-        # Fetch 24h stats
+        # Fetch 24h stats through the shared cache; stale values on 429 are
+        # acceptable here because the OHLCV bars above are the price source of
+        # record for the immutable snapshot.
         market_cap = None
         volume_24h = latest_bar["volume"]
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                url = f"{settings.COINGECKO_BASE_URL}/simple/price"
-                params = {
-                    "ids": asset_id,
-                    "vs_currencies": "usd",
-                    "include_market_cap": "true",
-                    "include_24hr_vol": "true",
-                }
-                resp = await client.get(url, params=params)
-                if resp.status_code == 200:
-                    stat = resp.json().get(asset_id, {})
-                    market_cap = stat.get("usd_market_cap")
-                    volume_24h = stat.get("usd_24h_vol", volume_24h)
-        except Exception:
-            pass
+        price_map, stale, _ = await cls.fetch_simple_prices({
+            "ids": asset_id,
+            "vs_currencies": "usd",
+            "include_market_cap": "true",
+            "include_24hr_vol": "true",
+        })
+        stat = price_map.get(asset_id, {})
+        market_cap = stat.get("usd_market_cap")
+        volume_24h = stat.get("usd_24h_vol", volume_24h)
+        if stale:
+            logger.info("Market snapshot %s is using cached CoinGecko 24h stats.", asset_id)
 
         raw_payload = {
             "asset_id": asset_id,

@@ -1,14 +1,14 @@
 """Common Pydantic Schemas and API Response Envelopes."""
 from typing import Any, Generic, Optional, TypeVar
 from pydantic import BaseModel, Field
-from datetime import datetime
+from backend.app.core.timeutil import UtcDateTime, utc_now
 
 T = TypeVar("T")
 
 
 class ResponseMeta(BaseModel):
     version: str = "v2.0.0"
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: UtcDateTime = Field(default_factory=utc_now)
     processing_time_ms: Optional[int] = None
 
 

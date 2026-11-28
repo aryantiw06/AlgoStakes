@@ -1,8 +1,8 @@
 """Forecast Job Schemas."""
 from pydantic import BaseModel
 from typing import Optional
-from datetime import datetime
 from enum import Enum
+from backend.app.core.timeutil import UtcDateTime
 
 
 class JobStatusEnum(str, Enum):
@@ -29,5 +29,5 @@ class JobStatusResponse(BaseModel):
     forecast_id: Optional[str] = None
     error_code: Optional[str] = None
     error_message: Optional[str] = None
-    created_at: datetime
-    completed_at: Optional[datetime] = None
+    created_at: UtcDateTime
+    completed_at: Optional[UtcDateTime] = None

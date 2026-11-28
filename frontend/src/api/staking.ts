@@ -1,5 +1,5 @@
 // Staking API types and client for AlgoStakes frontend
-import { apiClient } from './client'
+import { apiClient, longRequestClient } from './client'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -37,6 +37,7 @@ export interface StakeRecord {
   lock_expires_at: string
   status: 'ACTIVE' | 'WITHDRAWN' | 'FAILED'
   stake_txid: string | null
+  withdrawal_txid: string | null
   total_claimed_microalgos: number
   total_claimed_algo: number
   estimated_pending_reward_microalgos: number
@@ -57,6 +58,16 @@ export interface ClaimRecord {
   status: string
 }
 
+export interface StakingTransactionRecord {
+  txid: string
+  tx_type: string
+  wallet_address: string
+  amount_microalgos: number | null
+  confirmed_round: number | null
+  confirmation_status: 'CONFIRMED' | 'PENDING'
+  processed_at: string
+}
+
 export interface StakingPortfolio {
   wallet_address: string
   app_id: number
@@ -70,6 +81,7 @@ export interface StakingPortfolio {
   active_stakes: StakeRecord[]
   completed_stakes: StakeRecord[]
   claim_history: ClaimRecord[]
+  transaction_history: StakingTransactionRecord[]
 }
 
 export interface RewardEstimate {
@@ -107,17 +119,20 @@ export interface RecordWithdrawPayload {
   withdrawal_txid: string
 }
 
+export interface StakingAssistantReply {
+  answer: string
+  data_as_of: string
+}
+
 // ─── API client ───────────────────────────────────────────────────────────────
 
 export const stakingApi = {
   getContractInfo: async (): Promise<ContractInfo> => {
-    const res: any = await apiClient.get('/staking/info')
-    return res.data
+    return await apiClient.get('/staking/info') as ContractInfo
   },
 
   getPlans: async (): Promise<StakingPlan[]> => {
-    const res: any = await apiClient.get('/staking/plans')
-    return res.data
+    return await apiClient.get('/staking/plans') as StakingPlan[]
   },
 
   estimateReward: async (
@@ -125,10 +140,9 @@ export const stakingApi = {
     principalMicroalgos: number,
     durationSeconds: number
   ): Promise<RewardEstimate> => {
-    const res: any = await apiClient.get(
+    return await apiClient.get(
       `/staking/estimate?plan_id=${planId}&principal_microalgos=${principalMicroalgos}&duration_seconds=${durationSeconds}`
-    )
-    return res.data
+    ) as RewardEstimate
   },
 
   connectWallet: async (walletAddress: string): Promise<void> => {
@@ -136,27 +150,26 @@ export const stakingApi = {
   },
 
   recordStake: async (payload: RecordStakePayload): Promise<StakeRecord> => {
-    const res: any = await apiClient.post('/staking/stake', payload)
-    return res.data
+    return await apiClient.post('/staking/stake', payload) as StakeRecord
   },
 
   getPortfolio: async (walletAddress: string): Promise<StakingPortfolio> => {
-    const res: any = await apiClient.get(`/staking/portfolio/${walletAddress}`)
-    return res.data
+    return await apiClient.get(`/staking/portfolio/${walletAddress}`) as StakingPortfolio
   },
 
   getStakes: async (walletAddress: string): Promise<StakeRecord[]> => {
-    const res: any = await apiClient.get(`/staking/stakes/${walletAddress}`)
-    return res.data
+    return await apiClient.get(`/staking/stakes/${walletAddress}`) as StakeRecord[]
   },
 
   recordClaim: async (payload: RecordClaimPayload): Promise<ClaimRecord> => {
-    const res: any = await apiClient.post('/staking/claim', payload)
-    return res.data
+    return await apiClient.post('/staking/claim', payload) as ClaimRecord
   },
 
   recordWithdrawal: async (payload: RecordWithdrawPayload): Promise<StakeRecord> => {
-    const res: any = await apiClient.post('/staking/withdraw', payload)
-    return res.data
+    return await apiClient.post('/staking/withdraw', payload) as StakeRecord
+  },
+
+  askAssistant: async (walletAddress: string, question: string): Promise<StakingAssistantReply> => {
+    return await longRequestClient.post('/staking/assistant', { wallet_address: walletAddress, question }) as StakingAssistantReply
   },
 }

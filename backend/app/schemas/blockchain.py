@@ -25,4 +25,5 @@ class ForecastVerificationResponse(BaseModel):
     canonical_sha256: str
     onchain_record: Optional[OnChainRecordDetails] = None
     canonical_payload: str
+    verification_status: Optional[str] = None
     error_details: Optional[str] = None

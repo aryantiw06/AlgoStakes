@@ -13,6 +13,8 @@ from backend.app.core.database import get_db
 from backend.app.schemas.staking import (
     STAKING_PLANS,
     ContractInfoResponse,
+    StakingAssistantRequest,
+    StakingAssistantResponse,
     RecordStakeRequest,
     RecordClaimRequest,
     RecordWithdrawRequest,
@@ -34,6 +36,7 @@ from backend.app.services.staking_service import (
     record_withdrawal,
     upsert_wallet_connection,
 )
+from backend.app.services.staking_assistant_service import answer_staking_question
 
 logger = logging.getLogger("algostakes.staking_api")
 router = APIRouter()
@@ -140,6 +143,25 @@ async def list_stakes(
     """Return all stake records for a wallet address (active + completed)."""
     portfolio = await get_staking_portfolio(db, wallet_address)
     return portfolio.active_stakes + portfolio.completed_stakes
+
+
+@router.post("/assistant", response_model=StakingAssistantResponse, tags=["Staking"])
+async def staking_assistant(
+    req: StakingAssistantRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Ask Gemini to explain verified application records; this endpoint cannot execute transactions."""
+    try:
+        answer, data_as_of = await answer_staking_question(db, req.wallet_address, req.question)
+        return StakingAssistantResponse(answer=answer, data_as_of=data_as_of)
+    except RuntimeError as exc:
+        code = 503 if "not configured" in str(exc) else 502
+        raise HTTPException(status_code=code, detail=str(exc))
+    except Exception as exc:
+        logger.error("Staking assistant request failed: %s", exc)
+        upstream_code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        status_code = 503 if upstream_code in {429, 503} else 502
+        raise HTTPException(status_code=status_code, detail="Staking assistant is temporarily unavailable")
 
 
 # ---------------------------------------------------------------------------

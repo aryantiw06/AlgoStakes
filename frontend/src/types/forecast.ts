@@ -37,6 +37,7 @@ export interface BlockchainSummary {
   fee_algo: number
   canonical_sha256: string
   explorer_url?: string
+  failure_reason?: string | null
 }
 
 export interface MLInferenceSummary {
@@ -55,6 +56,8 @@ export interface Forecast {
   baseline_price: number
   predicted_price: number
   predicted_delta_pct: number
+  /** Absolute expected move (%), shown as a range when direction is NEUTRAL. */
+  expected_move_pct: number
   direction: DirectionType
   probabilities: ProbabilityDistribution
   confidence_score: number
@@ -101,5 +104,6 @@ export interface VerificationResult {
     explorer_url: string
   }
   canonical_payload: string
+  verification_status?: string
   error_details?: string
 }

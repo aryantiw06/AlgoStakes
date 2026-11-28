@@ -7,6 +7,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 from backend.app.core.database import Base
+from backend.app.core.timeutil import utc_now_naive
 
 
 def _uuid():
@@ -14,7 +15,7 @@ def _uuid():
 
 
 def _now():
-    return datetime.utcnow()
+    return utc_now_naive()
 
 
 class WalletConnection(Base):
@@ -66,6 +67,9 @@ class UserStake(Base):
     # Statuses: ACTIVE | WITHDRAWN | FAILED
 
     total_claimed_microalgos = Column(BigInteger, nullable=False, default=0)
+    # UNIX epoch written by the contract on stake/claim/withdraw. Pending
+    # rewards must accrue from this value, never from the original start time.
+    last_claim_timestamp = Column(Integer, nullable=True)
     withdrawn_at = Column(DateTime, nullable=True)
     withdrawal_txid = Column(String(64), nullable=True)
 

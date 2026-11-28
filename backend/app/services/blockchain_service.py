@@ -14,6 +14,38 @@ settings = get_settings()
 
 NOTE_PREFIX = b"ALGOSTAKES:v2:"
 
+# Canonical Payload v2.1 fields. Every value is serialized as a fixed-precision
+# string so independent clients reproduce the same SHA-256 without relying on
+# language-specific float formatting.
+RISK_PAYLOAD_FIELDS = (
+    "confidence_score",
+    "agent_disagreement_index",
+    "contrarian_risk_factor",
+    "rho",
+    "q",
+    "delta_max_bps",
+    "gross_bps",
+    "staking_bps",
+    "hedge_bps",
+    "hedge_notional_algo",
+    "hedge_ratio",
+    "delta_net_bps",
+    "net_delta_within_tolerance",
+    "directional_halted",
+    "rebalance_required",
+    "sigma_realized_daily",
+    "sigma_target_daily",
+    "beta_algo",
+    "staking_apy_bps",
+    "hedge_venue",
+    "vault_app_id",
+    "risk_schema_version",
+)
+
+
+def _canonical_number(value: Any, digits: int = 8) -> str:
+    return f"{float(value):.{digits}f}"
+
 
 class BlockchainService:
     """Anchors forecast commitments to Algorand Testnet via transaction note field."""
@@ -21,8 +53,13 @@ class BlockchainService:
     @staticmethod
     def build_canonical_payload(forecast_data: Dict[str, Any]) -> Tuple[Dict[str, Any], str, str]:
         """
-        Builds the RFC 8785 deterministic payload and computes SHA-256.
+        Builds the deterministic canonical payload and computes SHA-256.
         Returns (payload_dict, canonical_json_string, sha256_hash).
+
+        Canonical Payload v2.0 contains the original forecast commitment. When
+        a vault risk snapshot is supplied, the payload is upgraded to v2.1 and
+        also commits every risk/allocation input used by the vault. The v2 note
+        prefix and 0-ALGO self-payment anchoring mechanism are unchanged.
         """
         payload = {
             "asset": str(forecast_data["asset_id"]),
@@ -36,6 +73,35 @@ class BlockchainService:
             "schema_version": str(forecast_data.get("schema_version", settings.SCHEMA_VERSION)),
             "target_timestamp": str(forecast_data["target_timestamp"]),
         }
+
+        risk = forecast_data.get("vault_risk")
+        if risk:
+            payload["schema_version"] = settings.CANONICAL_RISK_SCHEMA_VERSION
+            hedge = forecast_data.get("hedge") or {}
+            payload.update({
+                "confidence_score": _canonical_number(forecast_data.get("confidence_score", risk.get("calibrated_confidence", 0.0))),
+                "agent_disagreement_index": _canonical_number(forecast_data.get("agent_disagreement_index", risk.get("disagreement", 0.0))),
+                "contrarian_risk_factor": _canonical_number(forecast_data.get("contrarian_risk_factor", risk.get("contrarian_risk_factor", 0.0))),
+                "rho": _canonical_number(risk.get("rho", 0.0)),
+                "q": _canonical_number(risk.get("q", 0.0)),
+                "delta_max_bps": str(int(risk.get("delta_max_bps", 0))),
+                "gross_bps": str(int(risk.get("gross_bps", 0))),
+                "staking_bps": str(int(risk.get("staking_bps", 0))),
+                "hedge_bps": str(int(round(float(risk.get("hedge_ratio", 0.0)) * 10_000))),
+                "hedge_notional_algo": _canonical_number(risk.get("hedge_notional_algo", 0.0), 2),
+                "hedge_ratio": _canonical_number(risk.get("hedge_ratio", 0.0)),
+                "delta_net_bps": str(int(risk.get("delta_net_bps", 0))),
+                "net_delta_within_tolerance": "true" if risk.get("net_delta_within_tolerance") else "false",
+                "directional_halted": "true" if risk.get("directional_halted") else "false",
+                "rebalance_required": "true" if risk.get("rebalance_required") else "false",
+                "sigma_realized_daily": _canonical_number(risk.get("sigma_realized_daily", 0.0)),
+                "sigma_target_daily": _canonical_number(risk.get("sigma_target_daily", 0.0)),
+                "beta_algo": _canonical_number(risk.get("beta_algo", 0.0), 4),
+                "staking_apy_bps": str(int(risk.get("staking_apy_bps", 0))),
+                "hedge_venue": str(hedge.get("venue", "simulated-perps-basis-v1")),
+                "vault_app_id": str(int(forecast_data.get("vault_app_id", settings.VAULT_APP_ID))),
+                "risk_schema_version": str(risk.get("risk_schema_version", settings.VAULT_RISK_SCHEMA_VERSION)),
+            })
 
         canonical_json = serialize_canonical_json(payload)
         sha256_hash = compute_canonical_sha256(payload)

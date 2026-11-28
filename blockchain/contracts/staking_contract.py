@@ -9,6 +9,7 @@ from pyteal import (
     Assert,
     Btoi,
     Bytes,
+    Balance,
     Cond,
     Global,
     Gtxn,
@@ -16,7 +17,9 @@ from pyteal import (
     InnerTxnBuilder,
     Int,
     Mode,
+    MinBalance,
     OnComplete,
+    Or,
     Return,
     Seq,
     Subroutine,
@@ -140,6 +143,7 @@ def approval_program():
         Assert(Gtxn[0].receiver() == Global.current_application_address()),
         Assert(Gtxn[0].sender() == Txn.sender()),
         Assert(stake_amount >= MIN_STAKE_MICROALGOS),
+        Assert(Or(plan_arg == Int(1), plan_arg == Int(2), plan_arg == Int(3))),
         Assert(user_existing_stake == Int(0)),       # one active stake per address
         App.localPut(Txn.sender(), KEY_USER_STAKE, stake_amount),
         App.localPut(Txn.sender(), KEY_USER_START_TIME, Global.latest_timestamp()),
@@ -154,6 +158,8 @@ def approval_program():
     # ── Fund Pool (admin/sponsor deposits reward reserve) ─────────────────
     on_fund_pool = Seq(
         Assert(Global.group_size() == Int(2)),
+        Assert(Txn.sender() == App.globalGet(KEY_ADMIN)),
+        Assert(Gtxn[0].sender() == App.globalGet(KEY_ADMIN)),
         Assert(Gtxn[0].type_enum() == TxnType.Payment),
         Assert(Gtxn[0].receiver() == Global.current_application_address()),
         Return(Int(1)),
@@ -169,6 +175,12 @@ def approval_program():
     on_claim_rewards = Seq(
         Assert(current_stake_c > Int(0)),
         Assert(claimable_reward > Int(0)),
+        # Never pay rewards from funds backing active principal or minimum balance.
+        Assert(
+            Balance(Global.current_application_address())
+            >= App.globalGet(KEY_TOTAL_STAKED) + claimable_reward
+            + MinBalance(Global.current_application_address())
+        ),
         InnerTxnBuilder.Begin(),
         InnerTxnBuilder.SetFields({
             TxnField.type_enum: TxnType.Payment,
@@ -203,6 +215,11 @@ def approval_program():
     on_withdraw = Seq(
         Assert(current_stake_w > Int(0)),
         Assert(Global.latest_timestamp() >= stake_start_w + lock_duration_w),
+        Assert(
+            Balance(Global.current_application_address())
+            >= App.globalGet(KEY_TOTAL_STAKED) + final_reward
+            + MinBalance(Global.current_application_address())
+        ),
         InnerTxnBuilder.Begin(),
         InnerTxnBuilder.SetFields({
             TxnField.type_enum: TxnType.Payment,
@@ -248,7 +265,8 @@ def approval_program():
 # ---------------------------------------------------------------------------
 
 def clear_state_program():
-    return Return(Int(1))
+    # Clearing local state while a stake exists would permanently strand principal.
+    return Return(Int(0))
 
 
 # ---------------------------------------------------------------------------

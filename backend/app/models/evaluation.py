@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import String, Float, Boolean, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.core.database import Base
+from backend.app.core.timeutil import utc_now_naive
 
 
 class ForecastEvaluation(Base):
@@ -11,7 +12,7 @@ class ForecastEvaluation(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     forecast_id: Mapped[str] = mapped_column(String(36), ForeignKey("forecasts.id", ondelete="CASCADE"), nullable=False)
-    evaluated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive)
     
     realized_price: Mapped[float] = mapped_column(Float, nullable=False)
     realized_delta_pct: Mapped[float] = mapped_column(Float, nullable=False)

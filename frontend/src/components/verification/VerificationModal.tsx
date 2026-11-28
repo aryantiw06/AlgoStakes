@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ShieldCheck, X, CheckCircle, ExternalLink, Copy, Check } from 'lucide-react'
+import { ShieldCheck, X, CheckCircle, AlertCircle, ExternalLink, Copy, Check } from 'lucide-react'
 import { forecastApi } from '../../api/endpoints'
 import { VerificationResult } from '../../types/forecast'
 
@@ -58,29 +58,51 @@ export function VerificationModal({ forecastId, onClose }: VerificationModalProp
           </div>
         ) : data ? (
           <div className="space-y-6">
-            {/* Integrity Checks Status */}
+            {/* Integrity Checks Status — driven by backend check results */}
             <div className="bg-gray-900/90 border border-gray-800 rounded-xl p-4 space-y-3">
-              <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
-                Automated Verification Checks
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-300">1. Local RFC 8785 Canonical Hash Check:</span>
-                <span className="text-emerald-400 font-semibold flex items-center gap-1 font-mono">
-                  <CheckCircle className="w-4 h-4" /> MATCH (SHA-256 Verified)
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
+                  Automated Verification Checks
+                </div>
+                <span className={`text-xs font-semibold font-mono ${data.verified ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {data.verified ? 'VERIFIED' : 'NOT VERIFIED'}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-300">2. Timestamp Precedes Forecast Horizon:</span>
-                <span className="text-emerald-400 font-semibold flex items-center gap-1 font-mono">
-                  <CheckCircle className="w-4 h-4" /> VALID (No Lookahead Bias)
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-gray-300">3. Algorand Testnet Transaction Note:</span>
-                <span className="text-purple-400 font-semibold font-mono">
-                  {data.onchain_record ? 'CONFIRMED ON-CHAIN' : 'COMMITTED (PENDING TESTNET TX)'}
-                </span>
-              </div>
+              {[
+                {
+                  label: '1. Local RFC 8785 Canonical Hash Check:',
+                  passed: data.checks?.local_canonical_hash_match === true,
+                  passText: 'MATCH (SHA-256 Verified)',
+                  failText: 'MISMATCH',
+                },
+                {
+                  label: '2. Timestamp Precedes Forecast Horizon:',
+                  passed: data.checks?.timestamp_precedes_target === true,
+                  passText: 'VALID (No Lookahead Bias)',
+                  failText: 'INVALID',
+                },
+                {
+                  label: '3. Algorand Testnet Transaction Note:',
+                  passed: data.checks?.onchain_note_hash_match === true,
+                  passText: 'CONFIRMED ON-CHAIN',
+                  failText: data.verification_status === 'PENDING_CONFIG'
+                    ? 'NOT ANCHORED (sponsor not configured)'
+                    : data.verification_status === 'FAILED'
+                      ? 'ANCHOR FAILED'
+                      : 'NOT CONFIRMED',
+                },
+              ].map((check) => (
+                <div key={check.label} className="flex items-center justify-between text-xs">
+                  <span className="text-gray-300">{check.label}</span>
+                  <span className={`${check.passed ? 'text-emerald-400' : 'text-amber-400'} font-semibold flex items-center gap-1 font-mono`}>
+                    {check.passed ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                    {check.passed ? check.passText : check.failText}
+                  </span>
+                </div>
+              ))}
+              {data.error_details && (
+                <p className="text-[11px] text-red-300 break-words">{data.error_details}</p>
+              )}
             </div>
 
             {/* SHA-256 Hash Display */}
