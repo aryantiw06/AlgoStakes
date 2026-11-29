@@ -1,4 +1,5 @@
-import { TrendingUp, TrendingDown, Minus, ShieldCheck, ArrowRight, ExternalLink } from 'lucide-react'
+import { useState } from 'react'
+import { TrendingUp, TrendingDown, Minus, ShieldCheck, ArrowRight, ExternalLink, ChevronDown } from 'lucide-react'
 import { Forecast } from '../../types/forecast'
 
 interface ConsensusCardProps {
@@ -19,10 +20,12 @@ function Meter({ value, tone }: { value: number; tone: 'accent' | 'annotation' }
 }
 
 export function ConsensusCard({ forecast, onOpenVerification }: ConsensusCardProps) {
+  const [summaryExpanded, setSummaryExpanded] = useState(false)
   const isBull = forecast.direction.includes('BULLISH')
   const isBear = forecast.direction.includes('BEARISH')
   const directionTone = isBull ? 'positive' : isBear ? 'negative' : 'neutral'
   const Icon = isBull ? TrendingUp : isBear ? TrendingDown : Minus
+  const showSummaryToggle = forecast.summary_thesis.length > 180
 
   const directionClass =
     directionTone === 'positive'
@@ -32,7 +35,7 @@ export function ConsensusCard({ forecast, onOpenVerification }: ConsensusCardPro
         : 'border-brand-lineStrong bg-brand-raised text-brand-chalk'
 
   return (
-    <section className="panel">
+    <section className="panel consensus-shell">
       <div className="panel-head">
         <div className="flex min-w-0 items-start gap-3">
           <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${directionClass}`}>
@@ -57,8 +60,8 @@ export function ConsensusCard({ forecast, onOpenVerification }: ConsensusCardPro
         </button>
       </div>
 
-      <div className="grid gap-6 p-5 lg:grid-cols-[1.15fr_1fr]">
-        <div>
+      <div className="consensus-body grid gap-6 p-5">
+        <div className="min-w-0">
           <div className="data-label">Baseline → predicted target</div>
           <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
             <div>
@@ -89,30 +92,43 @@ export function ConsensusCard({ forecast, onOpenVerification }: ConsensusCardPro
               : `${forecast.predicted_delta_pct >= 0 ? '+' : ''}${forecast.predicted_delta_pct.toFixed(2)}% vs baseline`}
           </div>
 
-          <div className="mt-5 rounded-lg border border-brand-line bg-brand-canvas p-4">
+          <div className="mt-5 min-w-0 rounded-lg border border-brand-line bg-brand-canvas p-4">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-xs font-semibold text-brand-chalk">Consensus synthesis</span>
               <span className="data-label">MODEL · {forecast.model_version}</span>
             </div>
-            <p className="mt-2 text-[13px] leading-relaxed text-brand-chalk/80">{forecast.summary_thesis}</p>
+            <p className={`mt-2 text-[13px] leading-relaxed text-brand-chalk/80 ${summaryExpanded ? '' : 'line-clamp-3'}`}>
+              {forecast.summary_thesis}
+            </p>
+            {showSummaryToggle && (
+              <button
+                type="button"
+                aria-expanded={summaryExpanded}
+                onClick={() => setSummaryExpanded((expanded) => !expanded)}
+                className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-brand-accent transition-colors duration-150 hover:text-blue-300"
+              >
+                {summaryExpanded ? 'Show less' : 'Show full synthesis'}
+                <ChevronDown className={`h-3 w-3 transition-transform duration-150 ${summaryExpanded ? 'rotate-180' : ''}`} />
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="space-y-5">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <div className="data-label">Calibrated confidence</div>
+        <div className="min-w-0 space-y-5">
+          <div className="consensus-metrics grid gap-4">
+            <div className="min-w-0">
+              <div className="data-label break-words leading-snug">Calibrated confidence</div>
               <div className="num mt-1.5 text-xl font-semibold text-brand-accent">{(forecast.confidence_score * 100).toFixed(0)}%</div>
               <div className="mt-2"><Meter value={forecast.confidence_score} tone="accent" /></div>
             </div>
-            <div>
-              <div className="data-label">Disagreement index</div>
+            <div className="min-w-0">
+              <div className="data-label break-words leading-snug">Disagreement index</div>
               <div className="num mt-1.5 text-xl font-semibold text-brand-annotation">{forecast.agent_disagreement_index.toFixed(2)}</div>
               <div className="mt-2"><Meter value={forecast.agent_disagreement_index} tone="annotation" /></div>
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="flex items-baseline justify-between gap-3">
               <span className="data-label">Three-class ensemble</span>
               <span className="num text-[11px] text-brand-muted">ML 40% · AGENTS 60%</span>

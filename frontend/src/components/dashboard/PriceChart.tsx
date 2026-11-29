@@ -180,7 +180,7 @@ export function PriceChart({ bars, symbol, currentPrice, change24h, onRunForecas
         {activeOverlay === 'RSI' && <span className="flex items-center gap-1.5"><span className="h-px w-4 bg-purple-400" />RSI 14 · 30/70</span>}
       </div>
 
-      <div className="h-[340px] w-full px-2 py-5 sm:px-4">
+      <div className="h-[290px] w-full px-2 py-5 sm:px-4">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={formattedData} margin={{ top: 6, right: 12, left: 0, bottom: 0 }}>
             <defs>

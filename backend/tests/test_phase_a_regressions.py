@@ -108,12 +108,34 @@ def test_group_txid_and_timeout_regressions_are_wired():
     staking_panel = (root / "frontend/src/components/staking/StakingPanel.tsx").read_text()
     service = (root / "frontend/src/services/algorandStaking.ts").read_text()
     client = (root / "frontend/src/api/client.ts").read_text()
+    endpoints = (root / "frontend/src/api/endpoints.ts").read_text()
+    staking_api = (root / "frontend/src/api/staking.ts").read_text()
+    app_source = (root / "frontend/src/App.tsx").read_text()
 
     assert "appCallTxn.txID()" in staking_panel
     assert "submitSignedTxns(signedStake, appCallTxn.txID())" in staking_panel
     assert "preferredTxId || response.txid" in service
     assert "API_TIMEOUT_MS = 30_000" in client
     assert "LONG_API_TIMEOUT_MS = 120_000" in client
+    assert "longRequestClient.post('/forecasts/jobs'" in endpoints
+    assert "longRequestClient.get(`/forecasts/jobs/${jobId}`)" in endpoints
+    assert "longRequestClient.post('/staking/assistant'" in staking_api
+    assert "still running" in app_source
+
+
+def test_completed_job_stops_polling_before_final_forecast_fetch():
+    root = Path(__file__).resolve().parents[2]
+    app_source = (root / "frontend/src/App.tsx").read_text()
+    endpoints = (root / "frontend/src/api/endpoints.ts").read_text()
+
+    # Cleanup happens before the final await so a setActiveJob re-render cannot
+    # cancel the forecast fetch via effect cleanup.
+    assert "clearJobPolling(jobId)" in app_source
+    assert "pollTimeoutRef" in app_source
+    assert "getLatestForecast(jobAssetId)" in app_source
+    assert "String(updated.status).toUpperCase()" in app_source
+    assert "longRequestClient.get(`/forecasts/${forecastId}`)" in endpoints
+    assert "function unwrapForecast" in endpoints
 
 
 def test_asset_switch_race_guard_is_wired():

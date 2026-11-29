@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import get_settings
 from backend.app.core.timeutil import utc_iso
-from backend.app.agents.client import GenAIClientFactory
+from backend.app.agents.client import GenAIClientFactory, generate_with_failover
 from backend.app.schemas.staking import STAKING_PLANS
 from backend.app.services.staking_service import get_staking_portfolio
 
@@ -54,7 +54,9 @@ async def answer_staking_question(db: AsyncSession, wallet_address: str, questio
         f"User question:\n{question.strip()}"
     )
     client = GenAIClientFactory.get_client()
-    response = await client.aio.models.generate_content(
+    response = await generate_with_failover(
+        client,
+        settings,
         model=settings.GEMINI_MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(temperature=0.2),

@@ -6,7 +6,7 @@ from google.genai import types
 from backend.app.core.config import get_settings
 from backend.app.core.errors import AgentExecutionError
 from backend.app.schemas.agent import AgentAnalysisOutput, AgentRoleEnum
-from backend.app.agents.client import GenAIClientFactory
+from backend.app.agents.client import GenAIClientFactory, generate_with_failover
 
 logger = logging.getLogger("algostakes.agents.base")
 settings = get_settings()
@@ -38,8 +38,10 @@ class BaseMarketAgent:
                 temperature=0.2,  # Low temperature for analytical consistency
             )
 
-            # In google-genai, client.models.generate_content or aio.models.generate_content
-            response = await client.aio.models.generate_content(
+            # One short jittered 503 retry, then immediate Flash failover.
+            response = await generate_with_failover(
+                client,
+                settings,
                 model=settings.GEMINI_MODEL,
                 contents=user_prompt,
                 config=config,

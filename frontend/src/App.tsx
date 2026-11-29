@@ -24,6 +24,9 @@ import { PeraWalletButton } from './components/wallet/PeraWalletButton'
 import { StakingPanel } from './components/staking/StakingPanel'
 import { VaultPanel } from './components/vault/VaultPanel'
 
+const FORECAST_POLL_INTERVAL_MS = 1_500
+const FORECAST_POLL_TIMEOUT_MS = 120_000
+
 function SectionTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; title: string; subtitle: string }) {
   return (
     <div className="mb-4 flex items-start gap-3">
@@ -50,6 +53,7 @@ export default function App() {
   const [activeJob, setActiveJob] = useState<JobStatus | null>(null)
   const [generating, setGenerating] = useState<boolean>(false)
   const [pipelineError, setPipelineError] = useState<string | null>(null)
+  const [pipelineNotice, setPipelineNotice] = useState<string | null>(null)
 
   // Verification modal state
   const [verifyForecastId, setVerifyForecastId] = useState<string | null>(null)
@@ -63,7 +67,28 @@ export default function App() {
   // Guards against stale responses when the selected asset changes mid-flight.
   const requestGeneration = useRef(0)
   const selectedAssetIdRef = useRef(selectedAssetId)
+  // Timers are keyed by job id so a status update can restart the interval
+  // without restarting (or leaking) the 120-second polling watchdog.
+  const pollIntervalRef = useRef<Record<string, ReturnType<typeof setInterval> | undefined>>({})
+  const pollTimeoutRef = useRef<Record<string, ReturnType<typeof setTimeout> | undefined>>({})
   selectedAssetIdRef.current = selectedAssetId
+
+  const clearJobTimeout = (jobId: string) => {
+    const timer = pollTimeoutRef.current[jobId]
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      delete pollTimeoutRef.current[jobId]
+    }
+  }
+
+  const clearJobPolling = (jobId: string) => {
+    const interval = pollIntervalRef.current[jobId]
+    if (interval !== undefined) {
+      clearInterval(interval)
+      delete pollIntervalRef.current[jobId]
+    }
+    clearJobTimeout(jobId)
+  }
 
   // 1. Fetch Assets on mount
   useEffect(() => {
@@ -93,6 +118,7 @@ export default function App() {
     setGenerating(false)
     setActiveJob(null)
     setPipelineError(null)
+    setPipelineNotice(null)
 
     // Load bars
     marketApi
@@ -141,6 +167,7 @@ export default function App() {
   const handleGenerateForecast = async () => {
     setGenerating(true)
     setPipelineError(null)
+    setPipelineNotice(null)
     try {
       const job = await forecastApi.createJob(selectedAssetId, 24)
       setActiveJob(job)
@@ -153,44 +180,113 @@ export default function App() {
   // 4. Polling effect for active ForecastJob. Results are applied only to the
   // asset that owns the job, even if the user switches assets while it runs.
   useEffect(() => {
-    if (!activeJob || activeJob.status === 'COMPLETED' || activeJob.status === 'FAILED') {
+    const initialStatus = String(activeJob?.status ?? '').toUpperCase()
+    if (!activeJob || initialStatus === 'COMPLETED' || initialStatus === 'FAILED') {
       return
     }
 
     const generation = requestGeneration.current
     const jobAssetId = activeJob.asset_id
+    const jobId = activeJob.job_id
     let cancelled = false
 
     const interval = setInterval(async () => {
-      try {
-        const updated = await forecastApi.getJobStatus(activeJob.job_id)
-        if (cancelled || generation !== requestGeneration.current) return
-        setActiveJob(updated)
+      if (cancelled || generation !== requestGeneration.current) return
 
-        if (updated.status === 'COMPLETED' && updated.forecast_id) {
-          const newForecast = await forecastApi.getForecastById(updated.forecast_id)
-          if (cancelled || generation !== requestGeneration.current) return
-          // Ignore a completed job whose forecast belongs to another asset.
-          if (newForecast.asset_id !== selectedAssetIdRef.current) return
-          setCurrentForecast(newForecast)
-          setGenerating(false)
-          const updatedHistory = await forecastApi.getForecastHistory(10, selectedAssetIdRef.current)
-          if (!cancelled && generation === requestGeneration.current) setHistory(updatedHistory)
-        } else if (updated.status === 'FAILED') {
-          if (jobAssetId !== selectedAssetIdRef.current) return
-          setPipelineError(updated.error_message || 'Pipeline execution failed.')
-          setGenerating(false)
-        }
+      let updated: JobStatus
+      try {
+        updated = await forecastApi.getJobStatus(jobId)
       } catch (err: any) {
         if (cancelled || generation !== requestGeneration.current) return
-        setPipelineError(err.message || 'Error checking job status')
+        if (err?.code === 'TIMEOUT') {
+          setPipelineNotice(
+            `Forecast job ${jobId} is still running on the backend; the status check timed out. It will continue in the background.`
+          )
+        } else {
+          setPipelineError(err.message || 'Error checking job status')
+        }
         setGenerating(false)
+        clearJobPolling(jobId)
+        return
       }
-    }, 1500)
+
+      if (cancelled || generation !== requestGeneration.current) return
+
+      // The backend uses uppercase enums, but normalize defensively so a
+      // lowercase `completed` response is still treated as terminal.
+      const status = String(updated.status).toUpperCase()
+      if (status !== 'COMPLETED' && status !== 'FAILED') {
+        setActiveJob(updated)
+        return
+      }
+
+      // Terminal state: stop polling before any further await. Setting
+      // activeJob below re-runs this effect, so cleanup must not be the only
+      // thing that clears the interval and watchdog.
+      clearJobPolling(jobId)
+
+      if (status === 'FAILED') {
+        if (jobAssetId !== selectedAssetIdRef.current) return
+        setPipelineError(updated.error_message || 'Pipeline execution failed.')
+        setGenerating(false)
+        setActiveJob(updated)
+        return
+      }
+
+      try {
+        // Prefer the returned forecast id; fall back to the latest forecast if
+        // an older backend response omits it.
+        const newForecast = updated.forecast_id
+          ? await forecastApi.getForecastById(updated.forecast_id)
+          : await forecastApi.getLatestForecast(jobAssetId)
+        if (generation !== requestGeneration.current) return
+        if (newForecast.asset_id !== selectedAssetIdRef.current) return
+
+        setCurrentForecast(newForecast)
+        setPipelineNotice(null)
+        setGenerating(false)
+
+        // History is useful but non-critical; a slow audit fetch must not
+        // turn a completed forecast into an error.
+        try {
+          const updatedHistory = await forecastApi.getForecastHistory(10, selectedAssetIdRef.current)
+          if (generation === requestGeneration.current) setHistory(updatedHistory)
+        } catch {
+          // Keep the displayed forecast; history can be loaded later.
+        }
+        setActiveJob(updated)
+      } catch (err: any) {
+        if (generation !== requestGeneration.current) return
+        const reason = err?.code === 'TIMEOUT' ? 'loading its details timed out' : 'its details could not be loaded'
+        setPipelineNotice(
+          `Forecast ${updated.forecast_id ?? jobId} completed, but ${reason}. Check the history below or run the forecast again.`
+        )
+        setGenerating(false)
+        setActiveJob(updated)
+      }
+    }, FORECAST_POLL_INTERVAL_MS)
+
+    pollIntervalRef.current[jobId] = interval
+
+    // One watchdog per job. Status updates re-create the interval but keep
+    // this timer, so the 120-second window cannot be extended accidentally.
+    if (pollTimeoutRef.current[jobId] === undefined) {
+      pollTimeoutRef.current[jobId] = setTimeout(() => {
+        if (generation !== requestGeneration.current) return
+        setPipelineNotice(
+          `Forecast job ${jobId} is still running on the backend. It will keep running; check back shortly.`
+        )
+        setGenerating(false)
+        clearJobPolling(jobId)
+      }, FORECAST_POLL_TIMEOUT_MS)
+    }
 
     return () => {
       cancelled = true
-      clearInterval(interval)
+      const activeInterval = pollIntervalRef.current[jobId]
+      if (activeInterval !== undefined) clearInterval(activeInterval)
+      // A status update keeps the watchdog; an asset switch or unmount does not.
+      if (generation !== requestGeneration.current) clearJobTimeout(jobId)
     }
   }, [activeJob])
 
@@ -244,7 +340,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-9 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
+        <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-6 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-12">
           <section id="overview" className="scroll-mt-24">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -313,6 +409,20 @@ export default function App() {
                     <span>{pipelineError}</span>
                   </div>
                 )}
+
+                {pipelineNotice && (
+                  <div className="flex items-start gap-3 rounded-panel border border-brand-line bg-brand-raised/60 px-4 py-3 text-xs leading-relaxed text-brand-chalk">
+                    <Activity className="mt-0.5 h-4 w-4 shrink-0 text-brand-accent" />
+                    <span>{pipelineNotice}</span>
+                  </div>
+                )}
+
+                <MarketWatchlist
+                  assets={assets}
+                  selectedAssetId={selectedAssetId}
+                  onSelect={setSelectedAssetId}
+                  compact
+                />
               </div>
 
               <div className="min-w-0 space-y-5">
@@ -333,7 +443,6 @@ export default function App() {
                     </div>
                   </section>
                 )}
-                <MarketWatchlist assets={assets} selectedAssetId={selectedAssetId} onSelect={setSelectedAssetId} />
               </div>
             </div>
           </section>

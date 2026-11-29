@@ -20,6 +20,10 @@ class ConsensusEngine:
     WEIGHT_MACRO = 0.20
     WEIGHT_RISK = 0.15
 
+    # A net drift below this fraction of the horizon's typical move is treated
+    # as noise, so the direction stays NEUTRAL even when bull/bear are not equal.
+    NEUTRAL_DEADBAND_FRACTION = 0.10
+
     @classmethod
     def calculate_consensus(
         cls,
@@ -87,27 +91,28 @@ class ConsensusEngine:
             final_bearish /= total
             final_neutral /= total
 
-        # 4. Final Direction and Calibrated Confidence
+        # 4. Calibrated Confidence
         max_prob = max(final_bullish, final_neutral, final_bearish)
-        if max_prob == final_bullish:
-            direction = DirectionEnum.STRONG_BULLISH if final_bullish > 0.65 else DirectionEnum.BULLISH
-            delta_sign = 1.0
-        elif max_prob == final_bearish:
-            direction = DirectionEnum.STRONG_BEARISH if final_bearish > 0.65 else DirectionEnum.BEARISH
-            delta_sign = -1.0
-        else:
-            direction = DirectionEnum.NEUTRAL
-            delta_sign = 0.0
-
-        # Calibrated Confidence Score
         confidence = float(max_prob * (1.0 - (disagreement_index * 0.25)) * (1.0 - (alpha * 0.30)))
         confidence = round(min(0.95, max(0.15, confidence)), 2)
 
-        # Expected Price Target
-        # Base magnitude scales with horizon (e.g. 24h average crypto volatility ~ 2.5%)
-        base_magnitude_pct = 2.5 * (horizon_hours / 24.0) ** 0.5
-        expected_move_pct = round(float(base_magnitude_pct * max(0.0, max_prob - 0.33) * 2.0), 2)
-        predicted_delta_pct = round(float(delta_sign * expected_move_pct), 2)
+        # 5. Expected Price Target and Direction
+        # Volatility scale for the forecast horizon (24h average crypto move ~ 2.5%).
+        horizon_volatility_scale = 2.5 * (horizon_hours / 24.0) ** 0.5
+        # Continuous probability-weighted drift: the bull/bear probabilities do not
+        # have to be equal for the consensus to remain NEUTRAL within the deadband.
+        expected_return_pct = round(float((final_bullish - final_bearish) * horizon_volatility_scale), 2)
+        neutral_deadband_pct = round(cls.NEUTRAL_DEADBAND_FRACTION * horizon_volatility_scale, 2)
+
+        if abs(expected_return_pct) <= neutral_deadband_pct:
+            direction = DirectionEnum.NEUTRAL
+        elif expected_return_pct > 0:
+            direction = DirectionEnum.STRONG_BULLISH if final_bullish > 0.65 else DirectionEnum.BULLISH
+        else:
+            direction = DirectionEnum.STRONG_BEARISH if final_bearish > 0.65 else DirectionEnum.BEARISH
+
+        predicted_delta_pct = expected_return_pct
+        expected_move_pct = round(abs(expected_return_pct), 2)
         predicted_price = round(float(baseline_price * (1.0 + (predicted_delta_pct / 100.0))), 2)
 
         # Summary Thesis Synthesis

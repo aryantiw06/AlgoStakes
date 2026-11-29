@@ -92,6 +92,15 @@ textarea,
     @apply flex flex-wrap items-start justify-between gap-4 border-b border-brand-line px-5 py-4;
   }
 
+  .consensus-shell {
+    container-type: inline-size;
+  }
+
+  .consensus-body,
+  .consensus-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .data-label {
     @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-muted;
   }
@@ -126,6 +135,18 @@ textarea,
 
   .skeleton {
     @apply animate-pulse rounded-md bg-brand-raised;
+  }
+}
+
+@container (min-width: 420px) {
+  .consensus-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 640px) {
+  .consensus-body {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   }
 }
 

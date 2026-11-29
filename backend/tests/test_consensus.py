@@ -71,3 +71,30 @@ def test_adversarial_penalty_dampens_confidence():
     # High adversarial risk MUST dampen confidence and expand neutral/uncertainty
     assert res_high["confidence_score"] < res_low["confidence_score"]
     assert res_high["probabilities"].neutral > res_low["probabilities"].neutral
+
+
+def test_neutral_direction_preserves_probability_skew_in_predicted_price():
+    consensus = ConsensusEngine.calculate_consensus(
+        ml_distribution={"bullish": 0.20, "neutral": 0.70, "bearish": 0.10},
+        agent_analyses=[],
+        baseline_price=60000.0,
+        horizon_hours=24,
+    )
+
+    assert consensus["direction"] == DirectionEnum.NEUTRAL
+    assert consensus["probabilities"].bullish > consensus["probabilities"].bearish
+    assert consensus["predicted_delta_pct"] > 0.0
+    assert consensus["predicted_price"] > 60000.0
+
+
+def test_balanced_bull_bear_skew_has_zero_drift():
+    consensus = ConsensusEngine.calculate_consensus(
+        ml_distribution={"bullish": 0.15, "neutral": 0.70, "bearish": 0.15},
+        agent_analyses=[],
+        baseline_price=60000.0,
+        horizon_hours=24,
+    )
+
+    assert consensus["direction"] == DirectionEnum.NEUTRAL
+    assert consensus["predicted_delta_pct"] == 0.0
+    assert consensus["predicted_price"] == 60000.0

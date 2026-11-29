@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     # AI Configuration
     GEMINI_API_KEY: Optional[str] = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    # Used immediately after a single short 503 retry so overloaded primary
+    # capacity cannot stall the 4-agent consensus pipeline.
+    GEMINI_FALLBACK_MODEL: str = "gemini-2.5-flash-lite"
+    GEMINI_503_RETRY_MIN_SECONDS: float = 1.0
+    GEMINI_503_RETRY_MAX_SECONDS: float = 1.8
 
     # Market Data (CoinGecko)
     COINGECKO_BASE_URL: str = "https://api.coingecko.com/api/v3"
