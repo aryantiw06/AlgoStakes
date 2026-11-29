@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import logging
 
-from backend.app.core.config import get_settings
+from backend.app.core.config import get_settings, parse_cors_origins
 from backend.app.core.database import engine, Base
 from backend.app.core.errors import AlgoStakesException
 from backend.app.api.v1.router import api_router
@@ -23,11 +23,11 @@ logger = logging.getLogger("algostakes")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifecycle hook for startup and shutdown."""
-    logger.info("Initializing AlgoStakes SQLite database schema...")
+    logger.info("Initializing AlgoStakes database schema...")
     async with engine.begin() as conn:
         # Create all tables if they don't exist
         await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database initialized successfully in WAL mode.")
+    logger.info("Database initialized successfully.")
     yield
     logger.info("Shutting down AlgoStakes backend.")
     await engine.dispose()
@@ -40,11 +40,17 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS Middleware configuration
+# CORS Middleware configuration. Production origins come from the
+# comma-separated CORS_ORIGINS environment variable so the Vercel frontend can
+# call the Render backend without a wildcard/credentials conflict.
+CORS_ORIGINS = parse_cors_origins(settings.CORS_ORIGINS) or [
+    "http://localhost:3000",
+    "http://localhost:3001",
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials="*" not in CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

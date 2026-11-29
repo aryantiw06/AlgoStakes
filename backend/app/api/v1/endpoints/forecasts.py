@@ -76,6 +76,7 @@ def _format_forecast_response(forecast: Forecast) -> ForecastResponse:
         asset_id=forecast.asset_id,
         symbol=forecast.asset.symbol if forecast.asset else forecast.asset_id[:4].upper(),
         created_at=forecast.created_at,
+        spot_timestamp=getattr(forecast, "spot_timestamp", None),
         target_timestamp=forecast.target_timestamp,
         horizon_hours=forecast.horizon_hours,
         baseline_price=forecast.baseline_price,

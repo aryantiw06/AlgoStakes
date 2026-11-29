@@ -42,6 +42,7 @@ class ForecastResponse(BaseModel):
     asset_id: str
     symbol: str
     created_at: UtcDateTime
+    spot_timestamp: Optional[UtcDateTime] = None
     target_timestamp: UtcDateTime
     horizon_hours: int
     baseline_price: float

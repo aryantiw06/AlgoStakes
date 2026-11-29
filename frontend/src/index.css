@@ -138,6 +138,44 @@ textarea,
   }
 }
 
+@keyframes live-tick-up {
+  0% {
+    background-color: rgba(47, 211, 155, 0.28);
+    color: #2FD39B;
+  }
+  100% {
+    background-color: transparent;
+    color: inherit;
+  }
+}
+
+@keyframes live-tick-down {
+  0% {
+    background-color: rgba(255, 107, 114, 0.28);
+    color: #FF6B72;
+  }
+  100% {
+    background-color: transparent;
+    color: inherit;
+  }
+}
+
+.live-flash-up,
+.live-flash-down {
+  border-radius: 4px;
+  animation-duration: 700ms;
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+}
+
+.live-flash-up {
+  animation-name: live-tick-up;
+}
+
+.live-flash-down {
+  animation-name: live-tick-down;
+}
+
 @container (min-width: 420px) {
   .consensus-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));

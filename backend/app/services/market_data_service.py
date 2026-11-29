@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.config import get_settings
 from backend.app.core.security import compute_canonical_sha256
 from backend.app.core.errors import MarketDataUnavailableError
+from backend.app.core.timeutil import as_utc, utc_iso
 from backend.app.models.asset import Asset
 from backend.app.models.market_snapshot import MarketDataSnapshot
 from backend.app.services.indicator_service import IndicatorService
@@ -36,11 +37,30 @@ _CACHE_LOCKS: Dict[str, asyncio.Lock] = {}
 # In-memory DataFrame cache: {asset_id: (cached_at_datetime, df)}
 _OHLCV_CACHE: Dict[str, Tuple[datetime, pd.DataFrame]] = {}
 
+# Keyless public Binance spot endpoint. This is the same venue as the browser
+# mini-ticker stream, so a manual forecast's frozen baseline matches LIVE SPOT.
+BINANCE_SPOT_URL = "https://api.binance.com/api/v3/ticker/price"
+BINANCE_SPOT_SYMBOLS = {
+    "bitcoin": "BTCUSDT",
+    "ethereum": "ETHUSDT",
+    "algorand": "ALGOUSDT",
+    "solana": "SOLUSDT",
+}
+
 
 def _cache_key(path: str, params: Dict[str, Any]) -> str:
     """Stable key for a CoinGecko endpoint + query parameters."""
     normalized = tuple(sorted((str(key), str(value)) for key, value in params.items()))
     return f"{path}?{urlencode(normalized)}"
+
+
+def _positive_number(value: Any) -> Optional[float]:
+    """Return a finite positive float, or None for missing/invalid values."""
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed > 0 and parsed == parsed and parsed != float("inf") else None
 
 
 class MarketDataService:
@@ -69,6 +89,7 @@ class MarketDataService:
         path: str,
         params: Dict[str, Any],
         timeout: float,
+        force_refresh: bool = False,
     ) -> Tuple[Optional[Any], bool, bool]:
         """Fetch and cache a CoinGecko JSON response.
 
@@ -76,11 +97,15 @@ class MarketDataService:
         is served without a network call. On HTTP 429, the last successful
         value is returned as a stale fallback rather than surfacing an error.
         A per-key lock prevents concurrent UI requests from stampeding the API.
+
+        ``force_refresh=True`` is used by manual forecast runs: it skips both
+        the unexpired cache and the stale fallback so no baseline can be built
+        from an old spot price.
         """
         key = _cache_key(path, params)
         now = datetime.now(timezone.utc)
         cached = _HTTP_RESPONSE_CACHE.get(key)
-        if cached and (now - cached[0]).total_seconds() < settings.MARKET_API_CACHE_TTL_SECONDS:
+        if not force_refresh and cached and (now - cached[0]).total_seconds() < settings.MARKET_API_CACHE_TTL_SECONDS:
             logger.info("Serving cached CoinGecko response for %s", key)
             return cached[1], False, False
 
@@ -89,7 +114,7 @@ class MarketDataService:
             # Another coroutine may have refreshed this key while we waited.
             now = datetime.now(timezone.utc)
             cached = _HTTP_RESPONSE_CACHE.get(key)
-            if cached and (now - cached[0]).total_seconds() < settings.MARKET_API_CACHE_TTL_SECONDS:
+            if not force_refresh and cached and (now - cached[0]).total_seconds() < settings.MARKET_API_CACHE_TTL_SECONDS:
                 return cached[1], False, False
 
             headers = {}
@@ -110,7 +135,7 @@ class MarketDataService:
                     return data, False, False
 
                 if resp.status_code == 429:
-                    if cached:
+                    if cached and not force_refresh:
                         logger.warning(
                             "CoinGecko 429 for %s; serving stale cached response.", key
                         )
@@ -118,18 +143,18 @@ class MarketDataService:
                         # rate-limited endpoint on every subsequent UI keystroke.
                         _HTTP_RESPONSE_CACHE[key] = (datetime.now(timezone.utc), cached[1])
                         return cached[1], True, True
-                    logger.warning("CoinGecko 429 for %s; no cached response available.", key)
+                    logger.warning("CoinGecko 429 for %s during forced refresh.", key)
                     return None, False, True
 
                 logger.warning(
                     "CoinGecko returned HTTP %s for %s: %s", resp.status_code, key, resp.text
                 )
-                if cached:
+                if cached and not force_refresh:
                     return cached[1], True, False
                 return None, False, False
             except Exception as exc:
                 logger.warning("CoinGecko request failed for %s: %s", key, exc)
-                if cached:
+                if cached and not force_refresh:
                     return cached[1], True, False
                 return None, False, False
 
@@ -138,14 +163,56 @@ class MarketDataService:
         cls,
         params: Dict[str, Any],
         timeout: float = 10.0,
+        force_refresh: bool = False,
     ) -> Tuple[Dict[str, Any], bool, bool]:
         """Cached ``/simple/price`` fetch with stale-on-429 fallback."""
         data, stale, rate_limited = await cls._coingecko_json(
-            "/simple/price", params, timeout
+            "/simple/price", params, timeout, force_refresh=force_refresh
         )
         if isinstance(data, dict):
             return data, stale, rate_limited
         return {}, stale, rate_limited
+
+    @classmethod
+    async def fetch_live_spot(
+        cls, asset_id: str, timeout: float = 8.0
+    ) -> Tuple[float, datetime, str]:
+        """
+        Fetch a fresh real-time spot price and the exact UTC instant it was captured.
+
+        Binance's keyless public ticker is primary because the UI's LIVE SPOT
+        stream uses the same venue. CoinGecko ``/simple/price`` is the fallback,
+        always called with ``force_refresh=True`` so a manual forecast cannot
+        freeze a stale cached price.
+        """
+        symbol = BINANCE_SPOT_SYMBOLS.get(asset_id)
+        if symbol:
+            try:
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    resp = await client.get(BINANCE_SPOT_URL, params={"symbol": symbol})
+                if resp.status_code == 200:
+                    price = _positive_number(resp.json().get("price"))
+                    if price is not None:
+                        return price, datetime.now(timezone.utc), "binance"
+                logger.warning(
+                    "Binance spot ticker for %s returned HTTP %s; falling back to CoinGecko.",
+                    symbol,
+                    resp.status_code,
+                )
+            except Exception as exc:
+                logger.warning("Binance spot ticker failed for %s: %s", asset_id, exc)
+
+        params = {"ids": asset_id, "vs_currencies": "usd"}
+        price_map, _, _ = await cls.fetch_simple_prices(
+            params, timeout=timeout, force_refresh=True
+        )
+        price = _positive_number(price_map.get(asset_id, {}).get("usd"))
+        if price is not None:
+            return price, datetime.now(timezone.utc), "coingecko"
+
+        raise MarketDataUnavailableError(
+            f"Fresh spot price could not be fetched for {asset_id}."
+        )
 
     @classmethod
     async def get_tracked_assets(cls, session: AsyncSession) -> List[Dict[str, Any]]:
@@ -183,14 +250,19 @@ class MarketDataService:
         return output
 
     @classmethod
-    async def fetch_ohlcv(cls, asset_id: str, days: int = 14) -> pd.DataFrame:
+    async def fetch_ohlcv(
+        cls, asset_id: str, days: int = 14, force_refresh: bool = False
+    ) -> pd.DataFrame:
         """
         Fetch real historical OHLCV data from CoinGecko API with a 60-second
         in-memory TTL. Stale real data is served on HTTP 429 so asset switching
         cannot surface rate-limit errors. Never generates synthetic fake data.
+
+        ``force_refresh=True`` bypasses the short-lived indicator cache when a
+        caller explicitly needs brand-new bars.
         """
         now = datetime.now(timezone.utc)
-        if asset_id in _OHLCV_CACHE:
+        if not force_refresh and asset_id in _OHLCV_CACHE:
             cached_time, cached_df = _OHLCV_CACHE[asset_id]
             age = (now - cached_time).total_seconds()
             if age < settings.MARKET_API_CACHE_TTL_SECONDS:
@@ -199,7 +271,7 @@ class MarketDataService:
 
         params = {"vs_currency": "usd", "days": str(days)}
         data, stale, rate_limited = await cls._coingecko_json(
-            f"/coins/{asset_id}/ohlc", params, 15.0
+            f"/coins/{asset_id}/ohlc", params, 15.0, force_refresh=force_refresh
         )
 
         if stale and asset_id in _OHLCV_CACHE:
@@ -256,8 +328,11 @@ class MarketDataService:
         cls, asset_id: str, session: AsyncSession, force_refresh: bool = False
     ) -> MarketDataSnapshot:
         """
-        Retrieves a recent MarketDataSnapshot from SQLite or queries CoinGecko to freeze a new one.
-        Enforces 5-minute TTL caching to avoid rate-limiting.
+        Retrieves a recent MarketDataSnapshot from SQLite or freezes a new one.
+
+        New snapshots use freshly fetched OHLCV indicators and a live spot price
+        captured at an exact UTC instant. A 5-minute SQLite TTL still applies to
+        ordinary reads; ``force_refresh=True`` bypasses it for manual forecasts.
         """
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=settings.CACHE_TTL_SECONDS)
 
@@ -277,35 +352,64 @@ class MarketDataService:
                 logger.info("Serving unexpired MarketDataSnapshot [%s] for %s", existing_snapshot.id, asset_id)
                 return existing_snapshot
 
-        # Fetch fresh data from CoinGecko
-        logger.info("Fetching fresh OHLCV and indicators for %s from CoinGecko...", asset_id)
+        # Bars/indicators may use the short-lived cache; the immutable baseline
+        # always uses a freshly captured live spot and is never served from cache.
+        logger.info("Fetching OHLCV, indicators, and live spot for %s...", asset_id)
         df = await cls.fetch_ohlcv(asset_id, days=14)
         latest_bar = df.iloc[-1]
+        spot_price, spot_captured_at, spot_source = await cls.fetch_live_spot(asset_id)
+        spot_timestamp = utc_iso(spot_captured_at)
+        logger.info(
+            "Frozen live spot for %s: %.6f from %s at %s",
+            asset_id, spot_price, spot_source, spot_timestamp,
+        )
 
-        # Fetch 24h stats through the shared cache; stale values on 429 are
-        # acceptable here because the OHLCV bars above are the price source of
-        # record for the immutable snapshot.
-        market_cap = None
-        volume_24h = latest_bar["volume"]
-        price_map, stale, _ = await cls.fetch_simple_prices({
+        # 24h stats enrich volume/market cap and give a consistent open for the
+        # live close. A forced refresh must not consume cached or stale values.
+        stats_params = {
             "ids": asset_id,
             "vs_currencies": "usd",
             "include_market_cap": "true",
             "include_24hr_vol": "true",
-        })
-        stat = price_map.get(asset_id, {})
-        market_cap = stat.get("usd_market_cap")
-        volume_24h = stat.get("usd_24h_vol", volume_24h)
-        if stale:
+            "include_24hr_change": "true",
+        }
+        price_map, stale, _ = await cls.fetch_simple_prices(
+            stats_params, force_refresh=force_refresh
+        )
+        if stale and force_refresh:
+            logger.warning("Ignoring stale CoinGecko stats during forced snapshot for %s.", asset_id)
+            stat: Dict[str, Any] = {}
+        else:
+            stat = price_map.get(asset_id, {})
+        if stale and not force_refresh:
             logger.info("Market snapshot %s is using cached CoinGecko 24h stats.", asset_id)
+
+        bar_open = float(latest_bar["open"])
+        bar_high = float(latest_bar["high"])
+        bar_low = float(latest_bar["low"])
+        open_price = bar_open
+        try:
+            change_24h = float(stat["usd_24h_change"])
+        except (KeyError, TypeError, ValueError):
+            change_24h = None
+        if change_24h is not None and change_24h > -100:
+            derived_open = spot_price / (1.0 + change_24h / 100.0)
+            if _positive_number(derived_open) is not None:
+                open_price = derived_open
+
+        high_price = max(bar_high, open_price, spot_price)
+        low_price = min(bar_low, open_price, spot_price)
+        volume_24h = _positive_number(stat.get("usd_24h_vol")) or float(latest_bar["volume"])
+        market_cap = _positive_number(stat.get("usd_market_cap"))
 
         raw_payload = {
             "asset_id": asset_id,
-            "timestamp": latest_bar["timestamp"].isoformat(),
-            "close": float(latest_bar["close"]),
-            "open": float(latest_bar["open"]),
-            "high": float(latest_bar["high"]),
-            "low": float(latest_bar["low"]),
+            "timestamp": spot_timestamp,
+            "spot_source": spot_source,
+            "close": spot_price,
+            "open": open_price,
+            "high": high_price,
+            "low": low_price,
             "volume_24h": float(volume_24h),
             "rsi_14": float(latest_bar["rsi_14"]),
             "macd_hist": float(latest_bar["macd_hist"]),
@@ -316,13 +420,13 @@ class MarketDataService:
 
         snapshot = MarketDataSnapshot(
             asset_id=asset_id,
-            snapshot_timestamp=latest_bar["timestamp"].to_pydatetime(),
-            close_price=float(latest_bar["close"]),
-            open_price=float(latest_bar["open"]),
-            high_price=float(latest_bar["high"]),
-            low_price=float(latest_bar["low"]),
+            snapshot_timestamp=as_utc(spot_captured_at).replace(tzinfo=None),
+            close_price=spot_price,
+            open_price=open_price,
+            high_price=high_price,
+            low_price=low_price,
             volume_24h=float(volume_24h),
-            market_cap=float(market_cap) if market_cap else None,
+            market_cap=market_cap,
             rsi_14=float(latest_bar["rsi_14"]),
             macd_histogram=float(latest_bar["macd_hist"]),
             bb_width=float(latest_bar["bb_width"]),

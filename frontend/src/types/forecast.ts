@@ -51,6 +51,9 @@ export interface Forecast {
   asset_id: string
   symbol: string
   created_at: string
+  /** Exact UTC instant the frozen baseline spot was captured for this run. */
+  spot_timestamp?: string
+  generated_at?: string
   target_timestamp: string
   horizon_hours: number
   baseline_price: number

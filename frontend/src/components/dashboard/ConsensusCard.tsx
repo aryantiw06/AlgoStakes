@@ -7,6 +7,15 @@ interface ConsensusCardProps {
   onOpenVerification: () => void
 }
 
+function formatBaselineTime(forecast: Forecast) {
+  const raw = forecast.spot_timestamp ?? forecast.generated_at ?? forecast.created_at
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date
+    .toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+    .replace(/\s?(am|pm)$/i, (_suffix, period: string) => ` ${period.toUpperCase()}`)
+}
+
 function Meter({ value, tone }: { value: number; tone: 'accent' | 'annotation' }) {
   const pct = Math.max(0, Math.min(1, value)) * 100
   return (
@@ -65,10 +74,11 @@ export function ConsensusCard({ forecast, onOpenVerification }: ConsensusCardPro
           <div className="data-label">Baseline → predicted target</div>
           <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3">
             <div>
-              <div className="text-[11px] text-brand-muted">Spot at forecast</div>
+              <div className="text-[11px] text-brand-muted">Baseline at {formatBaselineTime(forecast)}</div>
               <div className="num mt-1 text-lg text-brand-muted">
                 ${forecast.baseline_price.toLocaleString(undefined, { minimumFractionDigits: 2 })}
               </div>
+              <div className="mt-1 text-[10px] text-brand-muted/70">Frozen at forecast run</div>
             </div>
             <ArrowRight className="mb-2 h-4 w-4 shrink-0 text-brand-lineStrong" aria-hidden="true" />
             <div>

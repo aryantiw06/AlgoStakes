@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.config import get_settings
 from backend.app.core.database import AsyncSessionLocal
+from backend.app.core.timeutil import as_utc
 from backend.app.models.asset import Asset
 from backend.app.models.forecast_job import ForecastJob
 from backend.app.models.forecast import Forecast
@@ -52,11 +53,18 @@ class ForecastExecutionService:
                 # ----------------------------------------------------
                 job.status = "INGESTING"
                 job.progress_pct = 15
-                job.current_step = "Ingesting verified CoinGecko market data & indicators"
+                job.current_step = "Ingesting fresh live spot & verified market data"
                 await session.commit()
 
+                # A manual Run forecast always bypasses the SQLite snapshot TTL
+                # and every cached/stale spot price. OHLCV bars may still come
+                # from the short-lived indicator cache; the frozen baseline is
+                # always the fresh live spot captured for this run.
                 ohlcv_df = await MarketDataService.fetch_ohlcv(job.asset_id, days=14)
-                snapshot = await MarketDataService.get_or_create_snapshot(job.asset_id, session)
+                snapshot = await MarketDataService.get_or_create_snapshot(
+                    job.asset_id, session, force_refresh=True
+                )
+                spot_timestamp_naive = as_utc(snapshot.snapshot_timestamp).replace(tzinfo=None)
 
                 # ----------------------------------------------------
                 # Step 2: Quantitative ML Inference
@@ -121,13 +129,19 @@ class ForecastExecutionService:
                 # ----------------------------------------------------
                 # Step 5: Persist Forecast Entity
                 # ----------------------------------------------------
-                target_timestamp = datetime.now(timezone.utc) + timedelta(hours=job.horizon_hours)
+                # Anchor both the displayed baseline label and the maturity
+                # target to the exact instant the live spot was captured, not
+                # to the later completion time after agent inference.
+                target_timestamp = (
+                    as_utc(spot_timestamp_naive) + timedelta(hours=job.horizon_hours)
+                )
 
                 forecast = Forecast(
                     job_id=job.id,
                     asset_id=job.asset_id,
                     snapshot_id=snapshot.id,
-                    created_at=datetime.now(timezone.utc),
+                    created_at=spot_timestamp_naive,
+                    spot_timestamp=spot_timestamp_naive,
                     target_timestamp=target_timestamp,
                     horizon_hours=job.horizon_hours,
                     baseline_price=snapshot.close_price,

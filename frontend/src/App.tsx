@@ -23,9 +23,69 @@ import { VerificationModal } from './components/verification/VerificationModal'
 import { PeraWalletButton } from './components/wallet/PeraWalletButton'
 import { StakingPanel } from './components/staking/StakingPanel'
 import { VaultPanel } from './components/vault/VaultPanel'
+import { useLiveMarketStream } from './hooks/useLiveMarketStream'
 
 const FORECAST_POLL_INTERVAL_MS = 1_500
 const FORECAST_POLL_TIMEOUT_MS = 120_000
+
+const SELECTED_ASSET_STORAGE_KEY = 'algostakes.selectedAsset'
+const ACTIVE_SECTION_STORAGE_KEY = 'algostakes.activeSection'
+const SUPPORTED_ASSET_IDS = ['bitcoin', 'ethereum', 'algorand', 'solana'] as const
+const SECTION_IDS: SectionId[] = ['overview', 'markets', 'forecast', 'vault', 'staking', 'audit']
+
+type SupportedAssetId = (typeof SUPPORTED_ASSET_IDS)[number]
+
+function normalizeAssetId(value: string | null | undefined): SupportedAssetId | null {
+  const normalized = value?.trim().toLowerCase()
+  return normalized && SUPPORTED_ASSET_IDS.includes(normalized as SupportedAssetId)
+    ? (normalized as SupportedAssetId)
+    : null
+}
+
+function readInitialAssetId(): string {
+  if (typeof window === 'undefined') return 'bitcoin'
+
+  const fromUrl = normalizeAssetId(new URLSearchParams(window.location.search).get('asset'))
+  if (fromUrl) return fromUrl
+
+  try {
+    const stored = normalizeAssetId(window.localStorage.getItem(SELECTED_ASSET_STORAGE_KEY))
+    if (stored) return stored
+  } catch {
+    // Storage may be unavailable (private mode); the default is still safe.
+  }
+
+  return 'bitcoin'
+}
+
+function writeAssetSelection(assetId: string): void {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(SELECTED_ASSET_STORAGE_KEY, assetId)
+  } catch {
+    // Keep the in-memory selection even when persistence is blocked.
+  }
+
+  const url = new URL(window.location.href)
+  if (url.searchParams.get('asset') !== assetId) {
+    url.searchParams.set('asset', assetId)
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  }
+}
+
+function readInitialSection(): SectionId {
+  if (typeof window === 'undefined') return 'overview'
+
+  try {
+    const stored = window.localStorage.getItem(ACTIVE_SECTION_STORAGE_KEY) as SectionId | null
+    if (stored && SECTION_IDS.includes(stored)) return stored
+  } catch {
+    // Fall through to the default section.
+  }
+
+  return 'overview'
+}
 
 function SectionTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; title: string; subtitle: string }) {
   return (
@@ -43,13 +103,14 @@ function SectionTitle({ icon: Icon, title, subtitle }: { icon: LucideIcon; title
 
 export default function App() {
   const [assets, setAssets] = useState<Asset[]>([])
-  const [selectedAssetId, setSelectedAssetId] = useState<string>('bitcoin')
+  const [selectedAssetId, setSelectedAssetId] = useState<string>(readInitialAssetId)
   const [marketData, setMarketData] = useState<MarketDataSeries | null>(null)
   const [loadingMarket, setLoadingMarket] = useState<boolean>(true)
   const [marketError, setMarketError] = useState<string | null>(null)
 
   // Forecast state
   const [currentForecast, setCurrentForecast] = useState<Forecast | null>(null)
+  const [loadingForecast, setLoadingForecast] = useState<boolean>(true)
   const [activeJob, setActiveJob] = useState<JobStatus | null>(null)
   const [generating, setGenerating] = useState<boolean>(false)
   const [pipelineError, setPipelineError] = useState<string | null>(null)
@@ -62,7 +123,11 @@ export default function App() {
   const [history, setHistory] = useState<Forecast[]>([])
 
   // Presentation-only navigation state. No routes are changed or added.
-  const [activeSection, setActiveSection] = useState<SectionId>('overview')
+  const [activeSection, setActiveSection] = useState<SectionId>(readInitialSection)
+
+  // Keyless Binance ticks; AI inference stays manual and consumes no tokens.
+  const liveStream = useLiveMarketStream(selectedAssetId)
+  const activeLiveQuote = liveStream.quotes[selectedAssetId]
 
   // Guards against stale responses when the selected asset changes mid-flight.
   const requestGeneration = useRef(0)
@@ -71,7 +136,47 @@ export default function App() {
   // without restarting (or leaking) the 120-second polling watchdog.
   const pollIntervalRef = useRef<Record<string, ReturnType<typeof setInterval> | undefined>>({})
   const pollTimeoutRef = useRef<Record<string, ReturnType<typeof setTimeout> | undefined>>({})
+  const sectionRestoredRef = useRef(false)
   selectedAssetIdRef.current = selectedAssetId
+
+  // Keep the selected asset in both the URL and storage so a reload or a
+  // shared link restores the same market without issuing a navigation.
+  useEffect(() => {
+    writeAssetSelection(selectedAssetId)
+  }, [selectedAssetId])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(ACTIVE_SECTION_STORAGE_KEY, activeSection)
+    } catch {
+      // Navigation still works for this session when storage is blocked.
+    }
+  }, [activeSection])
+
+  // Take control of reload scrolling so the browser does not override the
+  // saved workspace section with its own restored offset.
+  useEffect(() => {
+    const previous = window.history.scrollRestoration
+    window.history.scrollRestoration = 'manual'
+    return () => {
+      window.history.scrollRestoration = previous
+    }
+  }, [])
+
+  // Restore the saved workspace section once the chart and forecast panels
+  // have their final heights; scrolling earlier leaves the view offset.
+  useEffect(() => {
+    if (sectionRestoredRef.current || loadingMarket || loadingForecast) return
+
+    const frame = requestAnimationFrame(() => {
+      sectionRestoredRef.current = true
+      if (activeSection !== 'overview') {
+        document.getElementById(activeSection)?.scrollIntoView({ block: 'start' })
+      }
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [activeSection, loadingMarket, loadingForecast])
 
   const clearJobTimeout = (jobId: string) => {
     const timer = pollTimeoutRef.current[jobId]
@@ -97,7 +202,8 @@ export default function App() {
       .then((data) => {
         setAssets(data)
         if (data.length > 0 && !data.find((a) => a.id === selectedAssetId)) {
-          setSelectedAssetId(data[0].id)
+          const fallback = data.find((a) => a.id === 'bitcoin')?.id ?? data[0].id
+          setSelectedAssetId(fallback)
         }
       })
       .catch((err) => console.error('Failed to load assets:', err))
@@ -113,6 +219,7 @@ export default function App() {
     setLoadingMarket(true)
     setMarketError(null)
     setCurrentForecast(null)
+    setLoadingForecast(true)
     // A job started for the previous asset is no longer displayed here; keep
     // the backend job running but release the local spinner.
     setGenerating(false)
@@ -140,10 +247,12 @@ export default function App() {
       .then((fc) => {
         if (generation !== requestGeneration.current) return
         setCurrentForecast(fc)
+        setLoadingForecast(false)
       })
       .catch(() => {
         if (generation !== requestGeneration.current) return
         setCurrentForecast(null)
+        setLoadingForecast(false)
       })
 
     // History is asset-scoped so the audit trail matches the selected asset.
@@ -382,6 +491,7 @@ export default function App() {
                     change24h={marketData.change_24h_pct}
                     onRunForecast={handleGenerateForecast}
                     generating={generating}
+                    liveQuote={activeLiveQuote}
                   />
                 ) : null}
 
@@ -417,17 +527,22 @@ export default function App() {
                   </div>
                 )}
 
-                <MarketWatchlist
-                  assets={assets}
-                  selectedAssetId={selectedAssetId}
-                  onSelect={setSelectedAssetId}
-                  compact
-                />
+                <div id="markets" className="scroll-mt-24">
+                  <MarketWatchlist
+                    assets={assets}
+                    selectedAssetId={selectedAssetId}
+                    onSelect={setSelectedAssetId}
+                    compact
+                    liveQuotes={liveStream.quotes}
+                    streamStatus={liveStream.status}
+                  />
+                </div>
               </div>
 
               <div className="min-w-0 space-y-5">
                 {currentForecast ? (
                   <ConsensusCard
+                    key={currentForecast.forecast_id}
                     forecast={currentForecast}
                     onOpenVerification={() => setVerifyForecastId(currentForecast.forecast_id)}
                   />
@@ -485,7 +600,7 @@ export default function App() {
             <StakingPanel />
           </section>
 
-          <div className="scroll-mt-24">
+          <div id="audit" className="scroll-mt-24">
             <ForecastHistory
               history={history}
               onSelectForecast={(forecast) => {

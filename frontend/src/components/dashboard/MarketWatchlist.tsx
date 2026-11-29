@@ -1,11 +1,26 @@
 import { ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react'
 import { Asset } from '../../types/market'
+import { liveFlashClass, LiveQuote, LiveStreamStatus } from '../../hooks/useLiveMarketStream'
 
 interface MarketWatchlistProps {
   assets: Asset[]
   selectedAssetId: string
   onSelect: (assetId: string) => void
   compact?: boolean
+  liveQuotes?: Record<string, LiveQuote>
+  streamStatus?: LiveStreamStatus
+}
+
+function streamLabel(status?: LiveStreamStatus) {
+  if (status === 'live') return 'LIVE'
+  if (status === 'polling') return 'POLLING'
+  return 'CONNECTING'
+}
+
+function streamDotClass(status?: LiveStreamStatus) {
+  if (status === 'live') return 'bg-brand-positive'
+  if (status === 'polling') return 'bg-brand-annotation'
+  return 'bg-brand-muted'
 }
 
 function formatPrice(value?: number | null) {
@@ -13,7 +28,7 @@ function formatPrice(value?: number | null) {
   return `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
 }
 
-export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = false }: MarketWatchlistProps) {
+export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = false, liveQuotes, streamStatus }: MarketWatchlistProps) {
   if (compact) {
     return (
       <section id="markets" className="panel scroll-mt-24">
@@ -23,8 +38,8 @@ export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = f
             <p className="mt-0 text-[10px] text-brand-muted">Spot prices from the active market feed</p>
           </div>
           <span className="chip border-brand-line bg-brand-canvas text-brand-muted">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-positive" aria-hidden="true" />
-            LIVE
+            <span className={`h-1.5 w-1.5 rounded-full ${streamDotClass(streamStatus)}`} aria-hidden="true" />
+            {streamLabel(streamStatus)}
           </span>
         </div>
 
@@ -38,7 +53,8 @@ export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = f
         ) : (
           <ul className="grid grid-cols-2 divide-x divide-y divide-brand-line/70 sm:grid-cols-4">
             {assets.map((asset) => {
-              const change = asset.change_24h_pct
+              const quote = liveQuotes?.[asset.id]
+              const change = quote?.change24hPct ?? asset.change_24h_pct
               const selected = asset.id === selectedAssetId
               const hasChange = change !== null && change !== undefined
               const positive = hasChange && change >= 0
@@ -65,8 +81,11 @@ export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = f
                         {hasChange ? `${positive ? '+' : ''}${change.toFixed(2)}%` : '—'}
                       </span>
                     </span>
-                    <span className="num block truncate text-[13px] font-semibold text-brand-chalk">
-                      {formatPrice(asset.current_price)}
+                    <span
+                      key={`${asset.id}-${quote?.sequence ?? 0}`}
+                      className={`num block truncate text-[13px] font-semibold text-brand-chalk ${liveFlashClass(quote?.direction)}`}
+                    >
+                      {formatPrice(quote?.price ?? asset.current_price)}
                     </span>
                     <span className="block truncate text-[10px] text-brand-muted">{asset.name}</span>
                   </button>
@@ -87,8 +106,8 @@ export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = f
           <p className="mt-1 text-xs text-brand-muted">Spot prices from the active market feed</p>
         </div>
         <span className="chip border-brand-line bg-brand-canvas text-brand-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-brand-positive" aria-hidden="true" />
-          LIVE
+          <span className={`h-1.5 w-1.5 rounded-full ${streamDotClass(streamStatus)}`} aria-hidden="true" />
+          {streamLabel(streamStatus)}
         </span>
       </div>
 
@@ -101,7 +120,8 @@ export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = f
       ) : (
         <ul className="divide-y divide-brand-line/70">
           {assets.map((asset) => {
-            const change = asset.change_24h_pct
+            const quote = liveQuotes?.[asset.id]
+            const change = quote?.change24hPct ?? asset.change_24h_pct
             const selected = asset.id === selectedAssetId
             const positive = change !== null && change !== undefined && change >= 0
             const hasChange = change !== null && change !== undefined
@@ -121,7 +141,12 @@ export function MarketWatchlist({ assets, selectedAssetId, onSelect, compact = f
                     <span className="block truncate text-[11px] text-brand-muted">{asset.name}</span>
                   </span>
                   <span className="text-right">
-                    <span className="num block text-[13px] font-semibold text-brand-chalk">{formatPrice(asset.current_price)}</span>
+                    <span
+                      key={`${asset.id}-${quote?.sequence ?? 0}`}
+                      className={`num block text-[13px] font-semibold text-brand-chalk ${liveFlashClass(quote?.direction)}`}
+                    >
+                      {formatPrice(quote?.price ?? asset.current_price)}
+                    </span>
                     <span
                       className={`num flex items-center justify-end gap-1 text-[11px] ${
                         !hasChange ? 'text-brand-muted' : positive ? 'text-brand-positive' : 'text-brand-negative'

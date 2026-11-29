@@ -1,7 +1,9 @@
 """Market Data and Technical Indicator Endpoints."""
 from fastapi import APIRouter, Depends, Query, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from backend.app.core.database import get_db
+from backend.app.models.asset import Asset
 from backend.app.schemas.common import ResponseEnvelope
 from backend.app.schemas.market import MarketDataSeriesResponse, MarketBarSchema
 from backend.app.services.market_data_service import MarketDataService
@@ -21,6 +23,12 @@ async def get_market_bars(
     Real CoinGecko data only — never synthetic data.
     """
     try:
+        await MarketDataService.seed_assets_if_empty(session)
+        asset = (
+            await session.execute(select(Asset).where(Asset.id == asset_id))
+        ).scalar_one_or_none()
+        display_symbol = asset.symbol if asset else asset_id.upper()[:4]
+
         df = await MarketDataService.fetch_ohlcv(asset_id=asset_id, days=days)
         latest_close = float(df.iloc[-1]["close"])
         first_close = float(df.iloc[0]["close"])
@@ -51,7 +59,7 @@ async def get_market_bars(
 
         data = MarketDataSeriesResponse(
             asset_id=asset_id,
-            symbol=asset_id.upper()[:4],
+            symbol=display_symbol,
             current_price=latest_close,
             change_24h_pct=change_pct,
             bars_count=len(bars),

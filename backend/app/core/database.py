@@ -1,7 +1,7 @@
-"""Database connection and session factory using SQLAlchemy 2.0 with SQLite WAL mode."""
-import os
+"""Database connection and session factory using SQLAlchemy 2.0."""
 import sqlite3
 from pathlib import Path
+from typing import Any
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy import event
@@ -14,12 +14,15 @@ storage_dir = Path("backend/app/storage")
 storage_dir.mkdir(parents=True, exist_ok=True)
 
 
-# `create_all` does not alter pre-existing tables. Apply the small additive
-# schema changes required by the staking reconciliation fix at import time so
-# both the running app and the test client see the same schema.
+# `create_all` does not alter pre-existing tables. Apply small additive schema
+# changes (staking reconciliation, expected move, frozen spot timestamp) at
+# import time so both the running app and the test client see the same schema.
 _ADDITIVE_COLUMNS = {
     "user_stakes": {"last_claim_timestamp": "INTEGER"},
-    "forecasts": {"expected_move_pct": "FLOAT DEFAULT 0.0"},
+    "forecasts": {
+        "expected_move_pct": "FLOAT DEFAULT 0.0",
+        "spot_timestamp": "DATETIME",
+    },
 }
 
 
@@ -49,22 +52,25 @@ def _ensure_sqlite_columns() -> None:
 
 _ensure_sqlite_columns()
 
-# Create Async Engine
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=False,
-    connect_args={"check_same_thread": False}
-)
+# Create Async Engine. SQLite-specific connect args must never be forwarded to
+# a PostgreSQL driver, and PRAGMAs are only valid on SQLite connections.
+IS_SQLITE_DATABASE = settings.DATABASE_URL.startswith("sqlite")
+
+engine_options: dict[str, Any] = {"echo": False}
+if IS_SQLITE_DATABASE:
+    engine_options["connect_args"] = {"check_same_thread": False}
+
+engine = create_async_engine(settings.DATABASE_URL, **engine_options)
 
 
-# SQLite PRAGMA configuration on connect: WAL mode and Foreign Keys
-@event.listens_for(engine.sync_engine, "connect")
-def set_sqlite_pragma(dbapi_connection, connection_record):
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA journal_mode=WAL")
-    cursor.execute("PRAGMA synchronous=NORMAL")
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
+if IS_SQLITE_DATABASE:
+    @event.listens_for(engine.sync_engine, "connect")
+    def set_sqlite_pragma(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA synchronous=NORMAL")
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 # Async Session Factory

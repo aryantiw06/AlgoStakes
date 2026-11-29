@@ -15,6 +15,9 @@ class Forecast(Base):
     asset_id: Mapped[str] = mapped_column(String(50), ForeignKey("assets.id", ondelete="CASCADE"), nullable=False)
     snapshot_id: Mapped[str] = mapped_column(String(36), ForeignKey("market_data_snapshots.id", ondelete="CASCADE"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive)
+    # Exact UTC instant at which the frozen baseline spot was captured.
+    # Nullable so pre-existing forecasts remain readable after migration.
+    spot_timestamp: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     target_timestamp: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     horizon_hours: Mapped[int] = mapped_column(Integer, default=24)
     
